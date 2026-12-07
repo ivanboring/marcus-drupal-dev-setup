@@ -8,7 +8,7 @@
 # runs), so one project config serves both. Existing entries are kept.
 #
 # Runs in the web container after the add-on restart.
-# Part of https://github.com/ivanboring/drupal-dev-setups
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -euo pipefail
 cd /var/www/html
 

@@ -1,0 +1,216 @@
+# Reviewing and testing a merge request
+
+The details behind "Review, in short" in SKILL.md. `I=.agents/skills/drupal-issue`,
+`P` is the project (default `ai`), and `F=suggestions/P/<issue>-<slug>` is the review folder.
+
+## 1. Read the issue and the MR
+
+`$I/fetch-issue.sh <issue> [mr] P > $F/issue.txt` prints the issue, the related MRs, each
+open MR's description, commits and diff, the CI jobs, and how the tests the MR adds or
+changes did in CI. Comments need the GitLab token given at install (the proxy adds it); if
+they could not be read, say that the review did not read them. If a file shows `EMPTY DIFF`, read it with `git diff` in the review checkout.
+
+Collect:
+- **The problem and the acceptance criteria:** they become the rows of the result table.
+- **The proposed resolution,** and any task the MR leaves out: check that the reason holds.
+- **The testing steps** from the MR and the issue. Follow the MR's, and cover what the
+  issue adds.
+- **Every factual claim in the MR description** ("a name that fits is untouched"). Check
+  each one: a wrong claim is often the most useful finding.
+- **Target branch, head SHA, pipeline result,** and whether the manual "test-only changes"
+  job ran (it proves a new test fails without the fix).
+- **Which changed tests CI ran.** `NOT RUN` means CI skipped it. On an issue branch, CI runs
+  a FunctionalJavascript test only when the file has `@group <issue>`; a green pipeline
+  says nothing about an untagged FJS test.
+
+**Follow-up review** (new commits since your review): save the new output as
+`issue-followup.txt`, compare the heads (`git diff <old> <new>` in the checkout after
+`git fetch origin refs/merge-requests/<mr>/head --force`), then `$I/issue remove
+<issue>-mr<mr>` and `$I/issue review` again. Re-check each point of the earlier comment,
+code-review only what changed, add a "Follow-up review" section to `test-report.md`, and
+write `issue-comment-followup.md` with one line per earlier point: fixed or not.
+
+## 2. The checkouts
+
+- `$I/issue list` shows what the site runs. **main** must be clean and on the MR's target
+  branch: `git -C worktrees/P/main status` and `git -C worktrees/P/main switch <target>`
+  if needed (then `$I/issue use main`).
+- `$I/issue review <issue> <mr> --project P` builds `worktrees/P/<issue>-mr<mr>`: the
+  current target with the MR merged, because that is what would land. On a conflict it
+  uses the MR head: say so in the report.
+- Each switch runs `drush updb` and `drush cr`. Prove which code rendered before each
+  screenshot (read a string the MR changes with `agent-browser eval`): OPcache can serve
+  old code for a moment.
+- **Other modules or config** the testing steps need: enable them with drush, and list
+  what you changed in the report.
+
+## 3. Code review
+
+Read each changed file whole, in the review checkout, not just the hunks:
+`git -C worktrees/P/<issue>-mr<mr> diff origin/<target>...HEAD`. `grep -rn` every other
+caller of a changed function, class, selector, service, hook or config key: those callers
+are where regressions hide, and they go on your test list.
+
+Look for, roughly in this order:
+- **The cause:** does it fix the cause in the issue, not a symptom? Compare with the
+  proposed resolution.
+- **Correctness:** empty, null, very long and non-ASCII input; missing config; error paths;
+  every caller, not just the one in the issue.
+- **Security:** user or provider input in `Markup::create()`, `#markup` or inline HTML
+  without escaping; access checks on routes, controllers and forms; file access and
+  ownership; entity queries without `accessCheck()`; keys or prompts in logs.
+- **API stability:** on a stable branch, changed public signatures, interfaces, plugin
+  attributes, events, hooks or config keys need a BC layer or a deprecation.
+- **Drupal patterns:** dependency injection (`\Drupal::` is fine in static and procedural
+  code); cacheability metadata; translatable strings; config schema for new config; an
+  update hook when stored config or schema changes; JS libraries that declare
+  `core/drupal`/`core/once` and behaviours that use `once()`.
+- **CSS and JS:** the selector's scope (grep the class), RTL, the module's tokens and
+  classes rather than new hard-coded values.
+- **Tests:** they cover the bug, not just the happy path; FJS tests carry `@group <issue>`
+  (docblock and `#[Group('<issue>')]`).
+- **Docs:** changed behaviour, config or APIs are documented.
+
+Leave formatting, types and spelling to CI (phpcs, phpstan, cspell); run
+`checks.sh all web/modules/contrib/P` only when the pipeline failed or is old.
+
+**Check each finding before you write it down:** reproduce it in the browser, with
+`drush php:script`, or with a quick test. What you could not confirm goes in as a question.
+For each finding: severity (**blocking**: bug, security, BC break, data loss; **should fix**;
+**nit**, keep these few), `path:line`, what is wrong with a concrete failing case, and a
+suggested fix.
+
+## 4. Reproduce first, then test the fix
+
+On main (`$I/issue use main`), reproduce the problem. If it does not reproduce, report it:
+the issue may be fixed already, or the steps are wrong.
+
+**Before and after differ only by the code:**
+- **Data:** create the test data once, through the UI, following the testing steps, and use
+  it for both runs. Use inputs that hit the edges (long text with and without spaces,
+  other file types, very short values). Or snapshot the database:
+  `vt snapshot save start` / `vt snapshot restore start`.
+- **Viewport and theme:** the same in both runs.
+- **Claro's sidebar** collapses at narrow widths and stays collapsed when you widen again,
+  which changes the content width. Before each wide screenshot run
+  `agent-browser snapshot -i | grep -i sidebar` and click "Expand sidebar" if it is there.
+
+**Type like a person:** `agent-browser type` sends keys one by one (as Mink's `setValue()`
+does); `fill` sets the whole value at once and can hide bugs in `input` handlers. Use
+`fill` only for setup.
+
+**Screen reader announcements:** before interacting, wrap `Drupal.announce` and read the
+calls and `#drupal-live-announce` afterwards:
+```js
+window.__announced = []; const orig = Drupal.announce;
+Drupal.announce = (t, p) => { window.__announced.push(t); return orig(t, p); };
+```
+
+**Measure:** `agent-browser eval` with `getBoundingClientRect()` and `getComputedStyle()`
+turns "looks fine" into numbers ("64 px tall, 200 px past the card" against "34 px, inside").
+
+**For UI changes, also check where cheap:** widths 1440, 390 and 320; keyboard (Tab, arrows,
+visible focus); what screen readers read (CSS truncation does not change the accessible
+name); hover-only information (`title` never shows to touch or keyboard users); the
+longest real label; the other callers from step 3; without JavaScript
+(`agent-browser network route "*" --abort --resource-type script`).
+
+**Non-visual changes** (PHP APIs, config, events, messages): a `drush php:script` harness
+run on main and on the MR checkout, with the output compared. For form errors, build the
+form, fill a `FormState` and call `submitForm()`, as Kernel tests do.
+
+**agent-browser pitfalls:** give `screenshot` absolute paths; `upload` ignores paths with
+non-ASCII characters; wrap each `eval` in `(() => { … })()` (variables leak between calls);
+`wait <selector>` times out on hidden elements (use `wait <ms>` or poll with `eval`);
+`check` fails on visually hidden checkboxes (click the label); a re-uploaded file becomes
+`name_0.ext` (delete earlier uploads between runs); `--full` screenshots can break the
+Navigation sidebar (scroll and take viewport shots).
+
+## 5. Check the tests
+
+What CI cannot show is whether a test **fails without the fix**. For each new or changed test:
+1. `$I/issue use main`, copy only the test file from `worktrees/P/<issue>-mr<mr>/` into
+   `worktrees/P/main/` at the same path, run it: expect **fail**.
+2. Remove it again (`git -C worktrees/P/main checkout -- <file>`, or delete a new file), so
+   main stays clean.
+3. `$I/issue use <issue>-mr<mr>`, run it: expect **pass**.
+
+Run them with the drupal-code-checks skill: `checks.sh phpunit <test file>` (Unit, Kernel,
+Functional) or `checks.sh fjs <test file>` (FunctionalJavascript). Always run the FJS tests
+the MR touches when CI did not; also run the target's version of a changed test on main, so
+a failure on the MR comes from the MR and not the setup. To see a value an assertion
+compared, add a temporary `fwrite(STDERR, …)`, run, then `git checkout --` the file. Run the
+MR's tests and those of the code it touches, not whole suites.
+
+**A suggested fix:** try it in the review checkout (uncommitted), run the MR's tests, save
+`git diff > $F/suggested-fix.diff`, then revert it. Say in the report how you tried it.
+
+## 6. Screenshots and video
+
+Save in `$F/screenshots/`, numbered, with state and width:
+`02-before-1440-long-name.png`, `04-after-390-long-name.png`.
+- **Look at every screenshot** with Read and check it shows what you claim. Native tooltips
+  never show in headless Chrome: check those through the DOM and say so.
+- **Comparison images** for the comment:
+  `$I/compare.sh BEFORE AFTER $F/screenshots/00-compare-1440.png --crop X0,Y0,X1,Y1 --before-label "Before (<target>)" --after-label "After (MR !<mr>)"`.
+  Crop to what matters. One cropped image per finding the comment raises.
+- **Video** (drupal-video-before-after skill) when the change is something you do or see:
+  write the steps once, then
+  `vt side before --code "$I/issue use main" --title "BEFORE <target>"` and
+  `vt side after --code "$I/issue use <issue>-mr<mr>" --title "AFTER MR !<mr>"`, `vt compose`,
+  check frames, and copy the final videos into `$F/`.
+
+A change with nothing visible needs no screenshots: show before and after as command
+output in the report.
+
+## 7. Write it up
+
+### `$F/test-report.md`, the full record
+
+- **Header:** issue and MR links, head SHA, what it was merged onto (or "MR head, merge
+  conflicted"), theme, browser, widths.
+- **Result:** a one-line verdict, then a table of acceptance criteria against evidence.
+- **Code review:** a table (severity, `path:line`, finding, suggestion), then one line on
+  what you checked and found fine.
+- **Steps** to repeat it; **measurements** before and after as tables; **other places
+  checked**; **further checks** (keyboard, widths, no JS).
+- **Tests:** the CI result, and whether each test fails without the fix.
+- **Open points:** each with evidence and a suggestion (follow-up, small fix here, needs work).
+- **Site state:** which checkout the site runs, modules enabled, settings changed.
+
+### `$F/issue-comment.md`, what the user posts
+
+Short: **under 200 words, at most three images.** List what it must say (the verdict, the
+findings, one image each) and drop the rest. One sentence per bullet. Write every paragraph
+and list item on one line (GitLab keeps hard line breaks). Exact strings, markup and HTML
+entities go in backticks. Write it in the user's voice: the user posts it after checking it.
+
+```markdown
+I had AI test !<mr> on current <target> in <theme> and <browser>, at <widths>.
+
+![Before and after at 1440 px](screenshots/00-compare-1440.png)
+
+It works as described: <what the evidence shows, in one or two sentences>. <One sentence on the tests.>
+
+Code: <"Looks good." or each blocking or should-fix finding, one sentence each, with `path:line`>.
+
+<Open point, if any, in two or three sentences, with a suggestion.>
+
+**AI Disclosure:** AI tested and reviewed this MR and drafted this comment; I checked the results.
+```
+
+- Start with "I had AI test …" ("I had AI re-test …" for a follow-up), never "I tested".
+- After any sentence that points to a `suggested-fix.diff`, add: "(Note that AI generated
+  code might lack context of what it tries to solve, so please only use this as an example)".
+- With a video, also add: `<em>This testing was done by AI and the video should be viewed for possible errors</em>`.
+- Images use relative links; tell the user to drag them into the GitLab comment box.
+- Hidden findings (what a screen reader hears, an attribute): make the hidden thing visible
+  in one labelled screenshot, and say which part is right and which is wrong.
+- Nits stay in the report. Recommend a status (RTBC, needs work), but leave it to the
+  user: never "Setting to RTBC". Any blocking finding means needs work.
+
+## 8. Finish
+
+`agent-browser close`. Leave the site on the review checkout so the user can look at it.
+Reply with the verdict, the findings that matter, the open points and the two file paths,
+then the summary line from SKILL.md.

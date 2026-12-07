@@ -11,7 +11,7 @@
 #   checks.sh fjs     <test file|dir> [phpunit args]   FunctionalJavascript tests (Chromium + chromedriver, on Xvfb)
 #
 # Paths are relative to the project root, e.g. web/modules/contrib/ai.
-# Part of https://github.com/ivanboring/drupal-dev-setups
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -uo pipefail
 
 ROOT=/var/www/html
@@ -132,8 +132,11 @@ cspell() {
     [[ "$ci_name" == _CSPELL_EXTRA ]] && { extra="$ci_value"; continue; }
     [[ "$ci_name" == _CSPELL_* ]] && ci_env+=("${ci_name}=${ci_value}")
   done < <(ci_variables "$path" cspell)
-  dir="$(cd "$path" && pwd)"
-  name="$(basename "$dir")"
+  # The real folder: cspell matches ignore patterns against real file paths,
+  # and a project can be a link (web/modules/contrib/ai -> worktrees/ai/main).
+  # The project name comes from the link.
+  dir="$(cd "$path" && pwd -P)"
+  name="$(basename "$(cd "$path" && pwd)")"
   # As the CI job does: the project's .cspell.json (else the template's), filled
   # in by the template's prepare-cspell.php (core's dictionaries, the module's
   # name parts, .cspell-project-words.txt, standard ignores), then core's cspell.

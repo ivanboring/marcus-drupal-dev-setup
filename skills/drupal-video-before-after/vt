@@ -2,7 +2,7 @@
 # vt: before/after test videos of a Drupal site in DDEV.
 #
 # Part of the drupal-video-before-after skill
-# (https://github.com/ivanboring/drupal-dev-setups), which builds on
+# (https://github.com/ivanboring/marcus-drupal-dev-setup), which builds on
 # drupal-manual-video-testing (https://github.com/ivanboring/drupal-skills).
 #
 # Runs in the DDEV web container. On the host, it runs itself there.

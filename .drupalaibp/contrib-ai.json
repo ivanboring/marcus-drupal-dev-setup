@@ -1,7 +1,7 @@
 {
   "weight": 0,
   "label": "Contribute to Drupal AI",
-  "description": "Drupal 11 (standard profile) for working on the AI module and its ecosystem. The AI module and the ecosystem modules you pick are git checkouts. AI providers are set up from the API keys you give, plus EchoAI for tests without costs. Skills for PHPUnit, phpcs, phpstan and cspell, for before/after test videos, and agent-browser. The web container gets Chromium, chromedriver, Xvfb and ffmpeg.",
+  "description": "Drupal 11 (standard profile) for working on the AI module and its ecosystem. The AI module and the ecosystem modules you pick are git checkouts, with one more checkout per issue (worktrees/) that the site can switch to. Point the agent at an issue to review, test or work on it (drupal-issue skill, glab for git.drupalcode.org). AI providers come from the API keys you give, plus EchoAI for tests without costs. Skills for PHPUnit, phpcs, phpstan and cspell as drupal.org CI runs them, before/after test videos, agent-browser, drupal.org project pages, and the Drupal module knowledge MCP server. The web container gets Chromium, chromedriver, Xvfb, ffmpeg and glab.",
   "ddev_project_type": "drupal11",
   "is_drupal": true,
   "profile": "standard",
@@ -29,14 +29,16 @@
     {
       "repo": "ivanboring/drupal-skills",
       "skills": [
-        "drupal-manual-video-testing"
+        "drupal-manual-video-testing",
+        "drupal-project-description"
       ]
     },
     {
-      "repo": "ivanboring/drupal-dev-setups",
+      "repo": "ivanboring/marcus-drupal-dev-setup",
       "skills": [
         "drupal-code-checks",
-        "drupal-video-before-after"
+        "drupal-video-before-after",
+        "drupal-issue"
       ]
     },
     {
@@ -53,14 +55,18 @@
     }
   ],
   "deny_commands": [
-    "git push",
-    "ssh"
+    "ssh",
+    "scp",
+    "glab auth",
+    "glab config"
   ],
   "agents_md": [
-    "This site is for contributing to the Drupal AI module and its ecosystem. The AI module is a git checkout in web/modules/contrib/ai, and the ecosystem modules chosen at install are git checkouts too (.dev-setup/checkouts.txt lists them). Work inside those checkouts' git repositories. Add a drupal.org issue fork as a remote: git@git.drupal.org:issue/<project>-<issue>.git. Never push; the developer pushes.",
-    "AI providers read their API keys from .ddev/.env through Key entities. Never print, log or commit a key. EchoAI (the ai_test module) answers with its input and costs nothing: prefer it for tests that do not need a real model.",
+    "This site is for contributing to the Drupal AI module and its ecosystem. The AI module and the ecosystem modules chosen at install are git clones in worktrees/<project>/main (.dev-setup/checkouts.txt lists them); web/modules/contrib/<project> is a link to the checkout the site runs. Each issue gets its own checkout in worktrees/<project>/<name>: use the drupal-issue skill and its `issue` script (issue work, issue review, issue use, issue list).",
+    "To review, test or work on a drupal.org issue (a number, an issue or work_items URL, or an MR), use the drupal-issue skill. Write reviews and notes in suggestions/<project>/<issue>-<slug>/. git and glab reach git.drupalcode.org through a fork-only proxy (gitlab-proxy) that holds the developer's token: reading works everywhere, writing only in issue forks (https://git.drupalcode.org/issue/<project>-<issue>.git). Push to a fork only when asked, and never force-push (forks are shared). Comments, labels and MRs are the developer's to post: write them to files. .ddev/ is read-only here.",
+    "AI providers read their API keys from .ddev/.env through Key entities. Never print, log or commit a key. The GitLab token is not in this container. EchoAI (the ai_test module) answers with its input and costs nothing: prefer it for tests that do not need a real model.",
     "Run tests and code checks (PHPUnit including FunctionalJavascript, phpcs, phpstan, cspell) with the drupal-code-checks skill. Prove a fix with a test that fails without it.",
-    "For before/after videos of a change, use the drupal-video-before-after skill. It builds on drupal-manual-video-testing and also works inside the web container, where the coding agent runs."
+    "For before/after videos of a change, use the drupal-video-before-after skill (for example --code \"issue use main\" and --code \"issue use <issue>-mr<iid>\").",
+    "The agent-module-docs MCP server (Drupal module knowledge) answers questions about contrib modules, their APIs and documentation. Use it before guessing how a module works. For a drupal.org project page, use the drupal-project-description skill."
   ],
   "questions": [
     {
@@ -137,6 +143,11 @@
       "default": ""
     },
     {
+      "env": "GITLAB_TOKEN",
+      "label": "git.drupalcode.org access token (optional; scope api; leave empty to skip). It stays outside the agent's reach: a proxy lets the agent read everywhere but write only to issue forks.",
+      "type": "password"
+    },
+    {
       "env": "USES_HERDR",
       "label": "Do you run your coding agents in Herdr (herdr.dev)? Yes adds its agent skill.",
       "type": "single-select-options",
@@ -152,6 +163,11 @@
       {
         "script": "./.dev-setup/dev-tooling.sh",
         "weight": 0,
+        "where": "host"
+      },
+      {
+        "script": "./.dev-setup/contrib-ai-tooling.sh",
+        "weight": 1,
         "where": "host"
       }
     ],
@@ -180,10 +196,29 @@
         "weight": 0,
         "where": "web"
       }
+    ],
+    "restart_ddev_done": [
+      {
+        "script": "./.dev-setup/knowledge-mcp.sh",
+        "weight": 0,
+        "where": "web"
+      }
+    ],
+    "write_agents_md_block_done": [
+      {
+        "script": "./.dev-setup/claude-md.sh",
+        "weight": 0,
+        "where": "host"
+      }
     ]
   },
   "append_welcome_text": [
-    "{BOLD}AI contribution site.{RESET} The AI module is a git checkout in web/modules/contrib/ai ({AI_BRANCH}); .dev-setup/checkouts.txt lists the ecosystem checkouts.",
+    "{BOLD}AI contribution site.{RESET} AI ({AI_BRANCH}) and the ecosystem modules you chose are git checkouts in worktrees/ (.dev-setup/checkouts.txt).",
+    "Try: ddev claude, then \"review issue 3586091 MR !371\" or \"work on issue 3586091\". Each issue gets its own checkout; reports go to suggestions/.",
     "Changed an API key in .ddev/.env? Run `ddev restart`, then `ddev exec bash .dev-setup/contrib-ai-providers.sh`."
+  ],
+  "agent_auto_mode": true,
+  "ddev_addons": [
+    "Drupal-AI/ddev-drupal-agent-module-knowledge-mcp"
   ]
 }

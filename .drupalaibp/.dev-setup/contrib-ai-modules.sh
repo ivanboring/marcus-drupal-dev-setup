@@ -3,7 +3,7 @@
 # that cannot be enabled (for example one that needs other setup first) is
 # reported and skipped, so the rest of the build continues.
 #
-# Part of https://github.com/ivanboring/drupal-dev-setups
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -uo pipefail
 cd /var/www/html
 

@@ -13,7 +13,7 @@
 # Run it again after changing the keys in .ddev/.env (then `ddev restart`):
 #   ddev exec bash .dev-setup/contrib-ai-providers.sh
 #
-# Part of https://github.com/ivanboring/drupal-dev-setups
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -uo pipefail
 cd /var/www/html
 

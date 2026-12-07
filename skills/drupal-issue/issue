@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# One checkout per drupal.org issue, and switching the site between them.
+# Works in the DDEV web container (where `ddev claude` runs) and on the host
+# (it then runs itself in the container with `ddev exec`). Run it from the
+# project root.
+#
+#   issue list                                   checkouts per project; * = the one the site runs
+#   issue work <issue> [--base BRANCH] [--branch NAME]
+#                                                new checkout <issue> on a new branch from origin/BASE
+#   issue review <issue> <mr-iid> [--target BRANCH]
+#                                                new checkout <issue>-mr<iid>: the target branch with the MR merged
+#   issue use <name>|main                        the site runs that checkout (then drush updb + cr)
+#   issue remove <name> [--force]                delete a checkout (--force when it has unpushed work)
+#
+# Every command takes --project <name> (default: ai).
+#
+# Layout (made by the contrib-ai setup):
+#   worktrees/<project>/main      git clone of https://git.drupalcode.org/project/<project>.git
+#   worktrees/<project>/<name>    one clone per issue; objects are hard-linked to main
+#   web/modules/contrib/<project> -> ../../../worktrees/<project>/<the active one>
+# Each checkout is its own clone, not a `git worktree`: worktrees store absolute
+# paths, which differ between the container and the host.
+#
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
+set -euo pipefail
+
+ROOT=/var/www/html
+
+# On the host, run this script in the web container. ddev exec joins its
+# arguments into one shell string, so the arguments travel in a file instead.
+if [[ "${IS_DDEV_PROJECT:-}" != "true" ]]; then
+  command -v ddev >/dev/null || { echo "issue: needs DDEV (run it in the web container or in a DDEV project)." >&2; exit 1; }
+  [[ -d .ddev ]] || { echo "issue: run it from the DDEV project root." >&2; exit 1; }
+  cp "${BASH_SOURCE[0]}" .ddev/.issue.sh
+  { printf 'set --'; printf ' %q' "$@"; printf '\n'; } > .ddev/.issue-call.sh
+  exec ddev exec bash "$ROOT/.ddev/.issue.sh" --call "$ROOT/.ddev/.issue-call.sh"
+fi
+if [[ "${1:-}" == "--call" ]]; then
+  # shellcheck disable=SC1090
+  source "$2"
+fi
+cd "$ROOT"
+
+die() { echo "issue: $*" >&2; exit 1; }
+usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# Options that every command takes.
+project=ai base="" branch="" target="" force=0
+args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --project) project="$2"; shift 2 ;;
+    --base) base="$2"; shift 2 ;;
+    --branch) branch="$2"; shift 2 ;;
+    --target) target="$2"; shift 2 ;;
+    --force) force=1; shift ;;
+    -h|--help) usage ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+set -- "${args[@]+"${args[@]}"}"
+
+[[ "$project" =~ ^[a-z0-9_]+$ ]] || die "bad project name: $project"
+DIR="worktrees/$project"
+MAIN="$DIR/main"
+LINK="web/modules/contrib/$project"
+UPSTREAM="https://git.drupalcode.org/project/${project}.git"
+
+need_main() {
+  [[ -d "$MAIN/.git" ]] || die "$MAIN is missing: $project is not a git checkout of this site (see .dev-setup/checkouts.txt)."
+}
+
+active() { [[ -L "$LINK" ]] && basename "$(readlink "$LINK")"; }
+
+check_name() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != "." && "$1" != ".." ]] || die "bad checkout name: $1"; }
+
+# new_checkout <name>: a clone of main with origin pointing at drupal.org.
+new_checkout() {
+  local dir="$DIR/$1"
+  [[ -e "$dir" ]] && die "$dir already exists: 'issue use $1' switches to it, 'issue remove $1' deletes it."
+  git clone --quiet --no-checkout "$MAIN" "$dir"
+  git -C "$dir" remote set-url origin "$UPSTREAM"
+  git -C "$dir" fetch --quiet origin
+}
+
+# The site runs the checkout <name>: point the module folder at it, then update
+# the database, clear caches and reload PHP-FPM (its path cache would keep
+# serving files from the previous checkout for a while).
+use() {
+  local name="$1"
+  check_name "$name"
+  [[ -d "$DIR/$name/.git" ]] || die "no checkout $DIR/$name (issue list shows them)."
+  [[ -e "$LINK" && ! -L "$LINK" ]] && die "$LINK is a folder, not a link to worktrees/: $project is not set up for issue checkouts."
+  ln -sfn "../../../$DIR/$name" "$LINK"
+  echo "issue: the site now runs $DIR/$name ($(git -C "$DIR/$name" rev-parse --abbrev-ref HEAD))"
+  drush updatedb -y
+  drush cache:rebuild
+  pkill -USR2 -o php-fpm 2>/dev/null || true
+}
+
+list() {
+  local p name dir mark dirty
+  for p in worktrees/*/; do
+    p="$(basename "$p")"
+    [[ -d "worktrees/$p/main/.git" ]] || continue
+    echo "$p:"
+    for dir in "worktrees/$p"/*/; do
+      name="$(basename "$dir")"
+      [[ -d "$dir.git" ]] || continue
+      mark=" "
+      [[ "$(project=$p; LINK=web/modules/contrib/$p; active)" == "$name" ]] && mark="*"
+      dirty="$(git -C "$dir" status --porcelain | wc -l)"
+      printf '  %s %-24s %-40s %s\n' "$mark" "$name" "$(git -C "$dir" rev-parse --abbrev-ref HEAD)" \
+        "$([[ $dirty -gt 0 ]] && echo "$dirty changed files" || echo clean)"
+    done
+  done
+}
+
+work() {
+  local issue="$1" dir
+  [[ "$issue" =~ ^[0-9]+$ ]] || die "usage: issue work <issue number> [--base BRANCH] [--branch NAME]"
+  base="${base:-$(git -C "$MAIN" rev-parse --abbrev-ref HEAD)}"
+  branch="${branch:-${issue}-work}"
+  dir="$DIR/$issue"
+  new_checkout "$issue"
+  git -C "$dir" checkout --quiet -b "$branch" "origin/$base"
+  echo "issue: $dir on new branch $branch (from origin/$base)"
+  use "$issue"
+}
+
+review() {
+  local issue="$1" iid="$2" name dir
+  [[ "$issue" =~ ^[0-9]+$ && "$iid" =~ ^[0-9]+$ ]] || die "usage: issue review <issue number> <mr-iid> [--target BRANCH]"
+  if [[ -z "$target" ]]; then
+    target="$(curl -fsS "https://git.drupalcode.org/api/v4/projects/project%2F${project}/merge_requests/${iid}" 2>/dev/null | jq -r '.target_branch // empty')"
+    target="${target:-$(git -C "$MAIN" rev-parse --abbrev-ref HEAD)}"
+  fi
+  name="${issue}-mr${iid}"
+  dir="$DIR/$name"
+  new_checkout "$name"
+  git -C "$dir" fetch --quiet origin "$target" "refs/merge-requests/${iid}/head:refs/mr/${iid}"
+  git -C "$dir" checkout --quiet -b "${issue}-test-mr${iid}" "origin/$target"
+  if git -C "$dir" -c user.name=review -c user.email=review@localhost merge --quiet --no-ff --no-edit "refs/mr/${iid}"; then
+    echo "issue: $dir = origin/$target + MR !$iid ($(git -C "$dir" rev-parse --short "refs/mr/${iid}")), merged cleanly"
+  else
+    git -C "$dir" merge --abort
+    git -C "$dir" checkout --quiet -B "${issue}-test-mr${iid}" "refs/mr/${iid}"
+    echo "issue: MR !$iid does not merge cleanly onto $target; $dir has the MR head instead (say so in the report)"
+  fi
+  use "$name"
+}
+
+remove() {
+  local name="$1" dir
+  check_name "$name"
+  dir="$DIR/$name"
+  [[ "$name" == main ]] && die "main stays."
+  [[ -d "$dir/.git" ]] || die "no checkout $dir"
+  [[ "$(active)" == "$name" ]] && die "the site runs $name: 'issue use main' first."
+  if [[ $force -eq 0 ]]; then
+    [[ -z "$(git -C "$dir" status --porcelain)" ]] || die "$dir has uncommitted changes (--force deletes them)."
+    [[ -z "$(git -C "$dir" log --oneline --branches --not --remotes | head -1)" ]] \
+      || die "$dir has commits that are on no remote (--force deletes them)."
+  fi
+  rm -rf -- "$dir"
+  echo "issue: removed $dir"
+}
+
+command="${1:-}"
+shift || true
+case "$command" in
+  list) list ;;
+  work) need_main; work "${1:-}" ;;
+  review) need_main; review "${1:-}" "${2:-}" ;;
+  use) need_main; [[ -n "${1:-}" ]] || die "usage: issue use <name>|main"; use "$1" ;;
+  remove) need_main; [[ -n "${1:-}" ]] || die "usage: issue remove <name> [--force]"; remove "$1" ;;
+  *) usage ;;
+esac

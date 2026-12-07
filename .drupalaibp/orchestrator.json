@@ -1,0 +1,61 @@
+{
+  "weight": 20,
+  "label": "Orchestrate agents across sites",
+  "description": "A folder on your computer for an orchestrator agent: it runs on the host in Herdr and starts, prompts, reads and waits for the coding agents in your DDEV sites (and Coder workspaces). Give it work such as \"review issue 3586091 MR !371 in my AI site\". Needs Herdr and Claude Code on the host.",
+  "ddev_project_type": "php",
+  "is_drupal": false,
+  "agents": [],
+  "skills": [
+    {
+      "repo": "herdrdev/herdr",
+      "skills": [
+        "herdr"
+      ]
+    },
+    {
+      "repo": "ivanboring/marcus-drupal-dev-setup",
+      "skills": [
+        "drupal-orchestrator"
+      ]
+    },
+    {
+      "repo": "https://github.com/vercel-labs/skills",
+      "skills": [
+        "find-skills"
+      ]
+    }
+  ],
+  "agents_md": [
+    "You are the orchestrator. You run on the host in a Herdr pane (start Herdr with `herdr`, then `claude` in this folder; never `ddev claude` here). You coordinate the coding agents in the user's DDEV sites and Coder workspaces with the drupal-orchestrator skill (`orc`) and the herdr skill.",
+    "Start with `orc sites`. Give each agent one clear task at a time, wait with `orc wait`, then read its output and report to the user: its summary, the files it wrote (with the site folder), and its questions. Contrib-ai sites have the drupal-issue skill: use `orc issue <site> review|test|work ...` for drupal.org issues.",
+    "Never answer an agent's permission prompt and never send secrets (API keys, tokens) to an agent: tell the user when an agent is blocked. Never push or post on drupal.org or GitHub, and do not ask agents to. Only prompt agents you started or the user named; other Herdr agents belong to the user's own work.",
+    "Memory is limited: before starting another site, check what runs and suggest `orc stop <site>` for finished ones. This folder's own DDEV project is not needed (it is stopped after install)."
+  ],
+  "hooks": {
+    "before_ddev_start": [
+      {
+        "script": "./.dev-setup/orchestrator-check.sh",
+        "weight": 0,
+        "where": "host"
+      }
+    ],
+    "write_agents_md_block_done": [
+      {
+        "script": "./.dev-setup/claude-md.sh",
+        "weight": 0,
+        "where": "host"
+      }
+    ],
+    "announce_complete_done": [
+      {
+        "script": "./.dev-setup/orchestrator-done.sh",
+        "weight": 0,
+        "where": "host"
+      }
+    ]
+  },
+  "append_welcome_text": [
+    "{BOLD}Orchestrator.{RESET} Start it on this computer, not in DDEV: run `herdr`, then in its pane go to this folder ({PROJECT_NAME}) and run `claude`.",
+    "Ask it things like: \"which sites and agents are there?\", \"review issue 3586091 MR !371 in my AI site\"."
+  ]
+}

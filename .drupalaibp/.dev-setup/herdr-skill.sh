@@ -9,7 +9,7 @@
 # does nothing.
 #
 # Runs in the web container after the installer has added the other skills.
-# Part of https://github.com/ivanboring/drupal-dev-setups
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -euo pipefail
 cd /var/www/html
 

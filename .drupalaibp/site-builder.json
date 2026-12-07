@@ -26,7 +26,7 @@
       ]
     },
     {
-      "repo": "ivanboring/drupal-dev-setups",
+      "repo": "ivanboring/marcus-drupal-dev-setup",
       "skills": [
         "drupal-code-checks",
         "drupal-video-before-after"
@@ -89,6 +89,13 @@
         "weight": 0,
         "where": "web"
       }
+    ],
+    "write_agents_md_block_done": [
+      {
+        "script": "./.dev-setup/claude-md.sh",
+        "weight": 0,
+        "where": "host"
+      }
     ]
   },
   "append_welcome_text": [
@@ -105,5 +112,6 @@
       ],
       "default": "no"
     }
-  ]
+  ],
+  "agent_auto_mode": true
 }

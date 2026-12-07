@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Orchestrates coding agents in DDEV sites (and Coder workspaces) through Herdr.
+# Runs on the host, in a Herdr pane (HERDR_ENV=1).
+#
+#   orc sites [--coder]                 DDEV projects: status, setup, URL and their agents
+#                                       (--coder: also Coder workspaces and the DDEV sites in them)
+#   orc start <site> [--prompt TEXT]    start the site, open a Herdr workspace in it and start
+#                                       `ddev claude` there as agent <site>; then send TEXT
+#   orc start <site> --coder <workspace> [--dir PATH] [--prompt TEXT]
+#                                       the same for a DDEV site in a Coder workspace
+#   orc agents                          agents in this Herdr session: name, status, folder
+#   orc read <agent> [--lines N]        the agent's recent output (default 60 lines)
+#   orc prompt <agent> <text> [--wait]  send a prompt; --wait waits until it is idle, done or blocked
+#   orc wait <agent> [--until S[,S]] [--timeout SECONDS]
+#                                       wait for a status: idle, working, blocked, done (default idle,done,blocked)
+#   orc issue <site> review <issue> <mr-iid> | work <issue> | test <issue>
+#                                       ask the site's agent (started if needed) to use its drupal-issue skill
+#   orc stop <site>                     stop the site (ddev stop) when no agent of it is working
+#
+# <agent> is an agent name (orc names them after their site) or a Herdr pane ID.
+# Part of https://github.com/ivanboring/marcus-drupal-dev-setup
+set -euo pipefail
+
+die() { echo "orc: $*" >&2; exit 1; }
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+
+need_herdr() {
+  command -v herdr >/dev/null || die "herdr is not installed (curl -fsSL https://herdr.dev/install.sh | sh)."
+  [[ "${HERDR_ENV:-}" == 1 ]] || die "not running in a Herdr pane: start Herdr (herdr), then the orchestrator agent in it."
+}
+need() { command -v "$1" >/dev/null || die "$1 is not installed."; }
+
+# Herdr's JSON output, or a clear error.
+h() {
+  local out
+  out="$(herdr "$@")" || die "herdr $1 $2 failed: $out"
+  if jq -e '.error' <<<"$out" >/dev/null 2>&1; then
+    die "herdr $1 $2: $(jq -r '.error.message' <<<"$out")"
+  fi
+  printf '%s' "$out"
+}
+
+agents_json() { h agent list | jq -c '.result.agents'; }
+
+ddev_sites() { ddev list -j 2>/dev/null | jq -c '[.raw[] | {name, status, approot, url: .primary_url}]'; }
+
+site_json() {
+  ddev_sites | jq -c --arg name "$1" '.[] | select(.name == $name)' | head -1
+}
+
+# The setup a site was built with, from the files it left.
+setup_of() {
+  if [[ -f "$1/.dev-setup/contrib-ai-checkout.sh" ]]; then echo contrib-ai
+  elif [[ -f "$1/.dev-setup/knowledge-mcp.sh" ]]; then echo site-builder
+  elif [[ -d "$1/.agents/skills" ]]; then echo drupalaibp
+  else echo -; fi
+}
+
+cmd_sites() {
+  need ddev
+  local agents='[]' site name status root url setup mine
+  [[ "${HERDR_ENV:-}" == 1 ]] && command -v herdr >/dev/null && agents="$(agents_json)"
+  printf '%-32s %-9s %-12s %-40s %s\n' SITE STATUS SETUP URL AGENTS
+  while IFS= read -r site; do
+    name="$(jq -r .name <<<"$site")"; status="$(jq -r .status <<<"$site")"
+    root="$(jq -r .approot <<<"$site")"; url="$(jq -r .url <<<"$site")"
+    setup="$(setup_of "$root")"
+    mine="$(jq -r --arg root "$root" '[.[] | select((.foreground_cwd // .cwd) as $c | $c == $root or ($c | startswith($root + "/")))
+      | "\(.name // .pane_id):\(.agent_status)"] | join(" ")' <<<"$agents")"
+    printf '%-32s %-9s %-12s %-40s %s\n' "$name" "$status" "$setup" "$url" "${mine:--}"
+  done < <(ddev_sites | jq -c '.[]')
+  if [[ "${1:-}" == --coder ]]; then
+    need coder
+    echo
+    printf '%-24s %-10s %s\n' WORKSPACE STATUS "DDEV SITES (name:folder)"
+    while IFS=$'\t' read -r ws status; do
+      local inside="-"
+      if [[ "$status" == running ]]; then
+        inside="$(coder ssh "$ws" -- ddev list -j 2>/dev/null | jq -r '[.raw[] | "\(.name):\(.approot)"] | join(" ")' 2>/dev/null || echo "?")"
+      fi
+      printf '%-24s %-10s %s\n' "$ws" "$status" "${inside:--}"
+    done < <(coder list -o json | jq -r '.[] | [.name, .latest_build.status] | @tsv')
+  fi
+}
+
+cmd_agents() {
+  need_herdr
+  agents_json | jq -r '(["AGENT", "STATUS", "PANE", "FOLDER", "TITLE"] | @tsv),
+    (.[] | [(.name // .agent), .agent_status, .pane_id, (.foreground_cwd // .cwd), (.terminal_title_stripped // "")] | @tsv)' \
+    | column -t -s $'\t'
+}
+
+# The pane of an agent name or pane ID.
+pane_of() {
+  local target="$1"
+  agents_json | jq -r --arg t "$target" '.[] | select(.name == $t or .pane_id == $t) | .pane_id' | head -1
+}
+
+# Wait until Herdr sees an agent in <pane>, up to <seconds>.
+wait_for_agent() {
+  local pane="$1" seconds="$2" i
+  for ((i = 0; i < seconds; i++)); do
+    if agents_json | jq -e --arg p "$pane" '.[] | select(.pane_id == $p and .agent != null)' >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+cmd_start() {
+  need_herdr
+  local site="${1:-}" prompt="" coder_ws="" dir="" name root pane existing
+  [[ -n "$site" ]] || die "usage: orc start <site> [--prompt TEXT] [--coder WORKSPACE --dir PATH]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --prompt) prompt="$2"; shift 2 ;;
+      --coder) coder_ws="$2"; shift 2 ;;
+      --dir) dir="$2"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  name="$site"
+  existing="$(pane_of "$name")"
+  [[ -n "$existing" ]] && die "agent $name already runs in pane $existing (orc prompt $name ..., or orc read $name)."
+
+  if [[ -z "$coder_ws" ]]; then
+    need ddev
+    local json
+    json="$(site_json "$site")"
+    [[ -n "$json" ]] || die "no DDEV site called $site (orc sites lists them)."
+    root="$(jq -r .approot <<<"$json")"
+    if [[ "$(jq -r .status <<<"$json")" != running ]]; then
+      echo "orc: starting $site..."
+      (cd "$root" && ddev start >/dev/null) || die "ddev start failed for $site (run it in $root to see why)."
+    fi
+    pane="$(h workspace create --cwd "$root" --label "$site" --no-focus | jq -r '.result.root_pane.pane_id')"
+    # HERDR_AGENT tells Herdr that `ddev claude` is Claude: the real process is in the container.
+    h pane run "$pane" "HERDR_AGENT=claude ddev claude" >/dev/null
+  else
+    need coder
+    [[ -n "$dir" ]] || die "--coder needs --dir: the site's folder in the workspace (orc sites --coder shows it)."
+    if [[ "$(coder list -o json | jq -r --arg w "$coder_ws" '.[] | select(.name == $w) | .latest_build.status')" != running ]]; then
+      echo "orc: starting Coder workspace $coder_ws..."
+      coder start --yes "$coder_ws" >/dev/null
+    fi
+    pane="$(h workspace create --cwd "$HOME" --label "$site@$coder_ws" --no-focus | jq -r '.result.root_pane.pane_id')"
+    h pane run "$pane" "HERDR_AGENT=claude coder ssh $(printf %q "$coder_ws") -- bash -lc $(printf %q "cd $(printf %q "$dir") && ddev start && ddev claude")" >/dev/null
+  fi
+
+  wait_for_agent "$pane" 90 || die "no agent appeared in pane $pane after 90 s: orc read $pane shows why."
+  h agent rename "$pane" "$name" >/dev/null
+  echo "orc: agent $name runs in pane $pane"
+  # A first-run, login or trust screen would swallow the prompt: let the user
+  # answer it in the pane instead.
+  sleep 3
+  if herdr pane read "$pane" --source visible 2>/dev/null \
+    | grep -qiE "Press Enter to continue|Choose the text style|Select login method|trust (the files|this folder)|Is this a project you"; then
+    die "agent $name waits at a Claude Code setup screen (first run, login or folder trust). Answer it in its pane (herdr agent focus $name), then: orc prompt $name \"...\""
+  fi
+  if [[ -n "$prompt" ]]; then
+    # Claude takes a moment to draw its input line; text sent before that is lost.
+    local i
+    for ((i = 0; i < 60; i++)); do
+      herdr pane read "$pane" --source visible 2>/dev/null | grep -q '^❯' && break
+      sleep 1
+    done
+    sleep 2
+    h agent prompt "$name" "$prompt" >/dev/null
+    echo "orc: sent the prompt to $name"
+  fi
+}
+
+cmd_read() {
+  need_herdr
+  local target="${1:-}" lines=60
+  [[ -n "$target" ]] || die "usage: orc read <agent> [--lines N]"
+  shift
+  [[ "${1:-}" == --lines ]] && lines="$2"
+  herdr agent read "$target" --source recent-unwrapped --lines "$lines"
+}
+
+cmd_prompt() {
+  need_herdr
+  local target="${1:-}" text="${2:-}" wait=0
+  [[ -n "$target" && -n "$text" ]] || die "usage: orc prompt <agent> <text> [--wait]"
+  [[ "${3:-}" == --wait ]] && wait=1
+  if [[ $wait -eq 1 ]]; then
+    # Herdr waits for the agent to start working, then for idle, done or blocked.
+    h agent prompt "$target" "$text" --wait >/dev/null
+    echo "orc: $target is $(agents_json | jq -r --arg t "$target" '.[] | select(.name == $t or .pane_id == $t) | .agent_status' | head -1)"
+  else
+    h agent prompt "$target" "$text" >/dev/null
+    echo "orc: sent the prompt to $target"
+  fi
+}
+
+cmd_wait() {
+  need_herdr
+  local target="${1:-}" until="idle,done,blocked" timeout=3600 s
+  [[ -n "$target" ]] || die "usage: orc wait <agent> [--until S[,S]] [--timeout SECONDS]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --until) until="$2"; shift 2 ;;
+      --timeout) timeout="$2"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  local -a args=()
+  IFS=',' read -r -a states <<<"$until"
+  for s in "${states[@]}"; do args+=(--until "$s"); done
+  h agent wait "$target" "${args[@]}" --timeout "$((timeout * 1000))" >/dev/null
+  echo "orc: $target is $(agents_json | jq -r --arg t "$target" '.[] | select(.name == $t or .pane_id == $t) | .agent_status' | head -1)"
+}
+
+cmd_issue() {
+  local site="${1:-}" action="${2:-}" issue="${3:-}" iid="${4:-}" text
+  [[ -n "$site" && -n "$action" && "$issue" =~ ^[0-9]+$ ]] \
+    || die "usage: orc issue <site> review <issue> <mr-iid> | work <issue> | test <issue>"
+  case "$action" in
+    review) [[ "$iid" =~ ^[0-9]+$ ]] || die "review needs the MR number"
+      text="Use the drupal-issue skill: review and test issue $issue, MR !$iid. Write the report and the comment in suggestions/, then end with the one-line summary." ;;
+    test) text="Use the drupal-issue skill: test issue $issue (find its open MR). Write the report in suggestions/, then end with the one-line summary." ;;
+    work) text="Use the drupal-issue skill: work on issue $issue in its own checkout (issue work $issue). Write notes in suggestions/, do not push, then end with the one-line summary." ;;
+    *) die "unknown action $action (review, test or work)" ;;
+  esac
+  if [[ -z "$(pane_of "$site")" ]]; then
+    [[ "$(setup_of "$(jq -r .approot <<<"$(site_json "$site")")")" == contrib-ai ]] \
+      || echo "orc: warning: $site was not built with the contrib-ai setup; its agent may not have the drupal-issue skill." >&2
+    cmd_start "$site" --prompt "$text"
+  else
+    cmd_prompt "$site" "$text"
+  fi
+}
+
+cmd_stop() {
+  local site="${1:-}" json
+  [[ -n "$site" ]] || die "usage: orc stop <site>"
+  json="$(site_json "$site")"
+  [[ -n "$json" ]] || die "no DDEV site called $site"
+  if [[ "${HERDR_ENV:-}" == 1 ]] && agents_json | jq -e --arg root "$(jq -r .approot <<<"$json")" \
+    '.[] | select(((.foreground_cwd // .cwd) | startswith($root)) and .agent_status == "working")' >/dev/null; then
+    die "an agent of $site is working: wait for it first (orc wait $site)."
+  fi
+  (cd "$(jq -r .approot <<<"$json")" && ddev stop >/dev/null)
+  echo "orc: stopped $site"
+}
+
+command -v jq >/dev/null || die "jq is not installed."
+command="${1:-}"
+shift || true
+case "$command" in
+  sites) cmd_sites "$@" ;;
+  agents) cmd_agents ;;
+  start) cmd_start "$@" ;;
+  read) cmd_read "$@" ;;
+  prompt) cmd_prompt "$@" ;;
+  wait) cmd_wait "$@" ;;
+  issue) cmd_issue "$@" ;;
+  stop) cmd_stop "$@" ;;
+  *) usage ;;
+esac
