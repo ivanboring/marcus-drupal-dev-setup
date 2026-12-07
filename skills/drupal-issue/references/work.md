@@ -55,8 +55,12 @@ value. Build it when the issue touches it:
 ## 5. Make the change
 
 - **Fix the cause,** and do every task in the issue.
-- **Stable branches:** no changed public signatures, hooks, events or config keys without a
-  BC layer. `final` classes leave more freedom inside.
+- **No breaking changes** (see references/review.md step 4): keep old methods, names and
+  config working with a deprecated BC layer, add optional parameters with defaults, and an
+  update hook for stored config. Run `$I/bc-check.sh $W origin/<base>` before you finish and
+  check each candidate. If the issue cannot be fixed without breaking something, stop and
+  ask (unattended: verdict `blocked: needs a breaking change`, with what and why). Only a
+  new major branch with no stable release yet allows breaks; list them in `notes.md`.
 - **Copied logic:** if the same logic is in two paths, make both call one new method.
 - **Strings:** translatable, and say what the user can do about the problem.
 - **Prefer a UX that needs no new JS:** put a warning on the result it explains, not on a
@@ -89,7 +93,7 @@ value. Build it when the issue touches it:
 
 ## 7. Browser checks and screenshots
 
-As in references/review.md steps 4 and 6. Before and after: `$I/issue use main` and
+As in references/review.md steps 5 and 7. Before and after: `$I/issue use main` and
 `$I/issue use <issue>`, with the same data. After each switch, prove which code rendered
 (read a string you changed with `agent-browser eval`). Comparison labels:
 `--before-label "Before (<base>)" --after-label "After (local branch)"`, or `"After (MR !<mr>)"`

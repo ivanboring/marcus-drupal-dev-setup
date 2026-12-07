@@ -59,8 +59,7 @@ Look for, roughly in this order:
 - **Security:** user or provider input in `Markup::create()`, `#markup` or inline HTML
   without escaping; access checks on routes, controllers and forms; file access and
   ownership; entity queries without `accessCheck()`; keys or prompts in logs.
-- **API stability:** on a stable branch, changed public signatures, interfaces, plugin
-  attributes, events, hooks or config keys need a BC layer or a deprecation.
+- **Breaking changes:** checked separately in step 4; they decide the verdict.
 - **Drupal patterns:** dependency injection (`\Drupal::` is fine in static and procedural
   code); cacheability metadata; translatable strings; config schema for new config; an
   update hook when stored config or schema changes; JS libraries that declare
@@ -80,7 +79,48 @@ For each finding: severity (**blocking**: bug, security, BC break, data loss; **
 **nit**, keep these few), `path:line`, what is wrong with a concrete failing case, and a
 suggested fix.
 
-## 4. Reproduce first, then test the fix
+## 4. Breaking changes (this decides the verdict)
+
+A change is **breaking** when code, themes, config or sites that work today stop working,
+or work differently, after the update without anyone changing them. Breaking changes are
+**not allowed**: a breaking MR is never RTBC.
+
+**Find the candidates:** `$I/bc-check.sh worktrees/P/<issue>-mr<mr> origin/<target>`. It
+lists removed or changed public signatures, methods added to interfaces, renamed services,
+routes, permissions and libraries, schema and default config changes, removed hooks,
+events, plugin attributes, template output, JS APIs, higher requirements and removed
+update hooks. Check each candidate yourself, and think about behaviour too (it cannot see
+that): a changed default, different output, a setting that now means something else,
+stored config or content that is read differently.
+
+**Breaking:** anything another module, theme or site may use, unless the project marks it
+`@internal`, it is `private`, the class is `final` and the change is inside it, it is in
+`tests/`, or the code is new in this target and not in any release yet (`git tag --contains`
+on the line's commit is empty). Typical breaks:
+- a public or protected method, constant, property, class or interface removed, renamed or
+  with a changed signature (parameters, types, return type) in a non-final class;
+- a method added to an interface that others implement, without a base class that has it;
+- a service id, route name or path, permission, library, plugin id, hook, event name or
+  config key removed or renamed;
+- config schema or stored config changed without an update hook, or an update hook removed;
+- default behaviour of an existing setting changed, or output that themes or tests rely on;
+- a higher PHP, Drupal core or major dependency version than the target branch needs.
+
+**Not breaking:** the same change done with a BC layer: the old method or name still works
+and calls the new one, marked `@deprecated` with `trigger_error(..., E_USER_DEPRECATED)`
+and a change record link; a new optional parameter with a default; a new interface instead
+of a changed one; an update hook for stored config.
+
+**Write it down** in the report as `Breaking change: no`, `yes` or `unclear`, with each
+break (`path:line`, who it breaks, a concrete example) and the non-breaking way to do it.
+- **yes:** the verdict is **needs work (breaking change)**, whatever else is good.
+- **unclear** (you cannot tell whether others use it): the verdict is **needs work
+  (possible breaking change)**, with the question for the maintainers.
+- **Only exception:** the MR targets a new major branch that has no stable release yet
+  (for example 2.x with no `2.0.0` tag: `git tag -l '2.*'`). Breaking changes are allowed
+  there; still list them in the report.
+
+## 5. Reproduce first, then test the fix
 
 On main (`$I/issue use main`), reproduce the problem. If it does not reproduce, report it:
 the issue may be fixed already, or the steps are wrong.
@@ -126,7 +166,7 @@ non-ASCII characters; wrap each `eval` in `(() => { … })()` (variables leak be
 `name_0.ext` (delete earlier uploads between runs); `--full` screenshots can break the
 Navigation sidebar (scroll and take viewport shots).
 
-## 5. Check the tests
+## 6. Check the tests
 
 What CI cannot show is whether a test **fails without the fix**. For each new or changed test:
 1. `$I/issue use main`, copy only the test file from `worktrees/P/<issue>-mr<mr>/` into
@@ -145,7 +185,7 @@ MR's tests and those of the code it touches, not whole suites.
 **A suggested fix:** try it in the review checkout (uncommitted), run the MR's tests, save
 `git diff > $F/suggested-fix.diff`, then revert it. Say in the report how you tried it.
 
-## 6. Screenshots and video
+## 7. Screenshots and video
 
 Save in `$F/screenshots/`, numbered, with state and width:
 `02-before-1440-long-name.png`, `04-after-390-long-name.png`.
@@ -163,13 +203,14 @@ Save in `$F/screenshots/`, numbered, with state and width:
 A change with nothing visible needs no screenshots: show before and after as command
 output in the report.
 
-## 7. Write it up
+## 8. Write it up
 
 ### `$F/test-report.md`, the full record
 
 - **Header:** issue and MR links, head SHA, what it was merged onto (or "MR head, merge
   conflicted"), theme, browser, widths.
-- **Result:** a one-line verdict, then a table of acceptance criteria against evidence.
+- **Result:** a one-line verdict, then `Breaking change: no | yes | unclear` with each break
+  and the non-breaking way, then a table of acceptance criteria against evidence.
 - **Code review:** a table (severity, `path:line`, finding, suggestion), then one line on
   what you checked and found fine.
 - **Steps** to repeat it; **measurements** before and after as tables; **other places
@@ -194,6 +235,8 @@ It works as described: <what the evidence shows, in one or two sentences>. <One 
 
 Code: <"Looks good." or each blocking or should-fix finding, one sentence each, with `path:line`>.
 
+<Only when breaking or unclear: "This is a breaking change: <what breaks, for whom>. <The non-breaking way, for example a deprecated BC layer>.">
+
 <Open point, if any, in two or three sentences, with a suggestion.>
 
 **AI Disclosure:** AI tested and reviewed this MR and drafted this comment; I checked the results.
@@ -207,9 +250,10 @@ Code: <"Looks good." or each blocking or should-fix finding, one sentence each, 
 - Hidden findings (what a screen reader hears, an attribute): make the hidden thing visible
   in one labelled screenshot, and say which part is right and which is wrong.
 - Nits stay in the report. Recommend a status (RTBC, needs work), but leave it to the
-  user: never "Setting to RTBC". Any blocking finding means needs work.
+  user: never "Setting to RTBC". Any blocking finding means needs work, and so does a
+  breaking change (step 4).
 
-## 8. Finish
+## 9. Finish
 
 `agent-browser close`. Leave the site on the review checkout so the user can look at it.
 Reply with the verdict, the findings that matter, the open points and the two file paths,

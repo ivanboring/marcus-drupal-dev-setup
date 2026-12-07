@@ -74,6 +74,10 @@ the same every time. Use a real provider only when the issue is about one.
    onto the current target; on a conflict it uses the MR head and says so: note it.
 4. **Code review** the diff in context (checklist in references/review.md). Verify each
    finding before you write it down.
+   **Breaking change?** Run `$I/bc-check.sh <checkout> origin/<target>`, check each
+   candidate and the behaviour, and decide `no`, `yes` or `unclear` (references/review.md
+   step 4). Breaking changes are not allowed: `yes` or `unclear` means needs work, never
+   RTBC (only exception: a new major branch with no stable release yet).
 5. **Test before and after** with the same data, viewport and steps. Measure, don't eyeball.
    Screenshots in `screenshots/`, looked at with Read before you use them.
 6. **Prove the tests catch the bug:** each new or changed test fails on main and passes on
@@ -97,6 +101,7 @@ End every run with one line that an orchestrator can read from your terminal:
 DRUPAL-ISSUE <issue> <review|work>: <verdict> | suggestions/<project>/<issue>-<slug>/ | site runs <project>:<checkout>
 ```
 
-Verdicts: review `RTBC`, `needs work`, `cannot reproduce`, `no open MR`; work `ready for MR`,
-`blocked: <reason>`. Example:
+Verdicts: review `RTBC`, `needs work`, `needs work (breaking change)`,
+`needs work (possible breaking change)`, `cannot reproduce`, `no open MR`; work
+`ready for MR`, `blocked: <reason>` (also `blocked: needs a breaking change`). Example:
 `DRUPAL-ISSUE 3586091 review: needs work (1 blocking) | suggestions/ai_agents/3586091-disable-agent/ | site runs ai_agents:3586091-mr371`
