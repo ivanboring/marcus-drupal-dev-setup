@@ -82,6 +82,9 @@ the same every time. Use a real provider only when the issue is about one.
    candidate and the behaviour, and decide `no`, `yes` or `unclear` (references/review.md
    step 4). Breaking changes are not allowed: `yes` or `unclear` means needs work, never
    RTBC (only exception: a new major branch with no stable release yet).
+   **Enough tests and documentation?** List each new or changed behaviour with its test,
+   and what needs documentation with where it is (references/review.md step 5). Missing
+   tests or documentation means needs work.
 5. **Test before and after** with the same data, viewport and steps. Measure, don't eyeball.
    Screenshots in `screenshots/`, looked at with Read before you use them.
 6. **Read CI, do not run checks or tests:** the pipeline, each new or changed test
@@ -106,6 +109,7 @@ DRUPAL-ISSUE <issue> <review|work>: <verdict> | suggestions/<project>/<issue>-<s
 ```
 
 Verdicts: review `RTBC`, `needs work`, `needs work (breaking change)`,
-`needs work (possible breaking change)`, `cannot reproduce`, `no open MR`; work
+`needs work (possible breaking change)`, `needs work (missing tests)`,
+`needs work (missing documentation)`, `cannot reproduce`, `no open MR`; work
 `ready for MR`, `blocked: <reason>` (also `blocked: needs a breaking change`). Example:
 `DRUPAL-ISSUE 3586091 review: needs work (1 blocking) | suggestions/ai_agents/3586091-disable-agent/ | site runs ai_agents:3586091-mr371`

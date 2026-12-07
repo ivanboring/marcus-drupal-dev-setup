@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marcus's Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Drupal dev setups</h1>
+<p class="lead">Three setups for the One Line Installer. Each one builds a ready-to-use project with a coding agent, skills and the tools the skills need.</p>
+
+<div class="cards">
+  <a class="card" href="contrib-ai.html">
+    <span class="tag">--config contrib-ai</span>
+    <h3>Contribute to Drupal AI</h3>
+    <p>Drupal 11 with the AI module and its ecosystem as git checkouts. Point the agent at a drupal.org issue to review, test or fix it.</p>
+  </a>
+  <a class="card" href="site-builder.html">
+    <span class="tag">--config site-builder</span>
+    <h3>Build a Drupal website</h3>
+    <p>Drupal CMS with a coding agent, the module knowledge MCP server and theming skills.</p>
+  </a>
+  <a class="card" href="orchestrator.html">
+    <span class="tag">--config orchestrator</span>
+    <h3>Orchestrate agents</h3>
+    <p>One agent on your computer that starts, prompts and reads the agents in your DDEV sites and Coder workspaces, through Herdr.</p>
+  </a>
+</div>
+
+<h2 id="install">Install</h2>
+<p>You need macOS or Linux (WSL2 on Windows). The installer sets up Docker and DDEV when they are missing, then asks which setup you want:</p>
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup</code></pre>
+<p>To pick a setup and a name directly:</p>
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev
+bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site
+bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator</code></pre>
+<p><code>--yolo</code> takes the default answer for every question.</p>
+
+<h2 id="first-steps">After the install</h2>
+<p>For the two Drupal setups:</p>
+<pre><code>cd ai-dev
+ddev claude</code></pre>
+<p>The site is at <code>https://&lt;name&gt;.ddev.site</code>. Log in with <code>admin</code> / <code>admin</code>.</p>
+<p>For the orchestrator, see <a href="orchestrator.html#start">Starting the orchestrator</a>.</p>
+
+<div class="warn">
+<p><b><code>*.ddev.site</code> names do not resolve on some machines.</b> DDEV then asks for <code>sudo</code> to add the name to <code>/etc/hosts</code>. If you run the installer without a terminal, set <code>DDEV_NONINTERACTIVE=true</code>, or add the name to <code>/etc/hosts</code> yourself.</p>
+</div>
+
+<h2 id="both">What both Drupal setups have</h2>
+<ul>
+  <li><b>Claude Code in the web container</b>, as a DDEV add-on: <code>ddev claude</code>. It starts in auto mode, so it can work through a task without asking for every step. It starts without Claude's first-run screens, and the project folder is trusted.</li>
+  <li><b>Agent instructions</b> in <code>AGENTS.md</code>. <code>CLAUDE.md</code> imports it.</li>
+  <li><b>Browser and video tools</b> in the web image: Chromium, chromedriver, Xvfb, ffmpeg and the agent-browser CLI.</li>
+  <li><b>The module knowledge MCP server</b>, a DDEV add-on that answers questions about about 10,000 contrib modules, at <code>http://&lt;name&gt;.ddev.site:9130/mcp</code>. It is set up for Claude Code, OpenCode and Codex.</li>
+  <li><b>Skills</b> in <code>.agents/skills/</code>, linked from <code>.claude/skills/</code>. See <a href="reference.html#skills">all skills</a>.</li>
+  <li><b>Development tools</b>: <code>drupal/core-dev</code> (PHPUnit, phpcs, phpstan) and a <code>phpunit.xml</code>.</li>
+  <li><b>A Herdr question</b>: "Do you run your coding agents in Herdr?" Yes adds Herdr's own skill. That skill only works for an agent that runs on your computer in a Herdr pane, not for <code>ddev claude</code>. To control the sites' agents from Herdr, use the <a href="orchestrator.html">orchestrator</a>.</li>
+</ul>
+
+<h2 id="layout">How the pieces fit</h2>
+<div class="flow">
+  <span>You, in Herdr</span><b>→</b>
+  <span>Orchestrator agent (host)</span><b>→</b>
+  <span><code>ddev claude</code> in each site</span><b>→</b>
+  <span>drupal-issue skill</span><b>→</b>
+  <span><code>suggestions/</code> reports</span>
+</div>
+<p>You can also skip the orchestrator and talk to a site's agent directly with <code>ddev claude</code>.</p>
+
+<h2 id="source">Source</h2>
+<p>Everything is in <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">ivanboring/marcus-drupal-dev-setup</a>: the installer configs in <code>.drupalaibp/</code>, the setup scripts in <code>.drupalaibp/.dev-setup/</code> and the skills in <code>skills/</code>. The <a href="https://project.pages.drupalcode.org/one_line_installer/">One Line Installer documentation</a> explains the config format.</p>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contribute to Drupal AI · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html" aria-current="page">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Contribute to Drupal AI</h1>
+<p class="lead">A Drupal 11 site for work on the AI module and its ecosystem. Each module you work on is a git checkout, and each issue gets its own checkout that the site can switch to.</p>
+
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev</code></pre>
+
+<div class="toc"><b>On this page</b>
+<ul>
+  <li><a href="#questions">Install questions</a></li>
+  <li><a href="#checkouts">Git checkouts: one per issue</a></li>
+  <li><a href="#providers">AI providers and EchoAI</a></li>
+  <li><a href="#ci">Same dependencies as drupal.org CI</a></li>
+  <li><a href="#agent">The agent and its skills</a></li>
+  <li><a href="#enabled">What is enabled</a></li>
+</ul></div>
+
+<h2 id="questions">Install questions</h2>
+<table>
+  <tr><th>Question</th><th>Default</th><th>Notes</th></tr>
+  <tr><td>AI module branch</td><td><code>1.x</code></td><td>Any branch of <code>project/ai</code>, such as <code>1.x</code> or <code>2.x</code>.</td></tr>
+  <tr><td>AI ecosystem modules to check out with git</td><td><code>ai_agents</code></td><td>Choose any of 25 modules (list below). Each is cloned on its project's default branch.</td></tr>
+  <tr><td>Default AI provider</td><td><code>openai</code></td><td><code>openai</code>, <code>anthropic</code>, <code>gemini</code>, <code>ollama</code> or <code>echoai</code>. Its default models become the site defaults.</td></tr>
+  <tr><td>OpenAI, Anthropic and Gemini API keys</td><td>empty</td><td>Empty skips that provider.</td></tr>
+  <tr><td>Ollama URL</td><td>empty</td><td>Ollama on your computer: <code>http://host.docker.internal:11434</code>.</td></tr>
+  <tr><td>git.drupalcode.org access token</td><td>empty</td><td>Optional. See <a href="gitlab.html">GitLab access</a>: the agent can then push to issue forks, and nothing else.</td></tr>
+  <tr><td>Do you run your coding agents in Herdr?</td><td><code>no</code></td><td>Yes adds Herdr's skill.</td></tr>
+</table>
+<p><b>The 25 ecosystem modules:</b> <code>ai_agents</code>, <code>ai_provider_openai</code>, <code>ai_provider_anthropic</code>, <code>gemini_provider</code>, <code>ai_provider_ollama</code>, <code>ai_provider_amazeeio</code>, <code>ai_provider_mistral</code>, <code>ai_image_alt_text</code>, <code>ai_translate</code>, <code>ai_ckeditor</code>, <code>ai_content_suggestions</code>, <code>ai_validations</code>, <code>ai_integration_eca</code>, <code>ai_dashboard</code>, <code>ai_context</code>, <code>ai_seo</code>, <code>field_widget_actions</code>, <code>ai_image_crop</code>, <code>ai_vdb_provider_sqlite</code>, <code>ai_vdb_provider_postgres</code>, <code>ai_vdb_provider_milvus</code>, <code>tool</code>, <code>tool_belt</code>, <code>mcp_server</code>, <code>canvas</code>.</p>
+<p>When a module's default branch does not work with the chosen AI branch, Composer installs the newest release that does. That module is then not a git checkout. <code>.dev-setup/checkouts.txt</code> lists what you got.</p>
+
+<h2 id="checkouts">Git checkouts: one per issue</h2>
+<pre><code>worktrees/
+  ai/
+    main/              git clone of project/ai, on the branch you chose
+    3586763-mr2272/    review checkout: the target branch with MR !2272 merged
+    3586091/           issue work: a new branch from the target
+  ai_agents/
+    main/
+web/modules/contrib/ai        → link to the checkout the site runs
+web/modules/contrib/ai_agents → link to the checkout the site runs</code></pre>
+<ul>
+  <li>Composer installs each project from its folder (a path repository), so Composer never changes the git state.</li>
+  <li>The checkouts are separate clones, not <code>git worktree</code>s, so git works on them in the container and on your computer.</li>
+  <li>The site runs one checkout per project at a time. Switching updates the database (<code>drush updb</code>) and clears the caches.</li>
+</ul>
+<p>The <code>issue</code> script manages them. Run it in the container or from the project root on your computer:</p>
+<pre><code>I=.agents/skills/drupal-issue
+$I/issue list                              # checkouts per project; * = the one the site runs
+$I/issue review 3586763 2272               # new checkout: target branch + MR !2272; the site switches to it
+$I/issue work 3586091 --project ai_agents  # new checkout on a new branch; the site switches to it
+$I/issue use main                          # the site runs main again
+$I/issue remove 3586763-mr2272             # delete a checkout (refuses unpushed work without --force)</code></pre>
+<p>Every command takes <code>--project &lt;name&gt;</code> (default <code>ai</code>). When an MR does not merge cleanly onto its target, <code>issue review</code> uses the MR head instead and says so.</p>
+
+<h2 id="providers">AI providers and EchoAI</h2>
+<ul>
+  <li>For each API key you give, the setup enables the provider module and creates a Key entity that reads the key from <code>.ddev/.env</code>. The key is never stored in the database.</li>
+  <li>The default provider's own default models become the site defaults for every operation type it offers.</li>
+  <li><b>EchoAI</b> (the <code>ai_test</code> module) is always enabled. It answers with its input and costs nothing. Agents use it for tests that do not need a real model.</li>
+</ul>
+<p>To change a key later:</p>
+<pre><code># edit .ddev/.env, then:
+ddev restart
+ddev exec bash .dev-setup/contrib-ai-providers.sh</code></pre>
+
+<h2 id="ci">Same dependencies as drupal.org CI</h2>
+<p>drupal.org CI installs each project's <code>require-dev</code> packages, such as <code>token</code>, <code>tool</code>, <code>search_api</code> and <code>webform</code>. The setup installs the same packages for AI and for each chosen module, so tests and phpstan behave the same locally.</p>
+
+<h2 id="agent">The agent and its skills</h2>
+<ul>
+  <li><code>ddev claude</code> runs Claude Code in the web container, in auto mode.</li>
+  <li><b>drupal-issue</b>: review, test or work on a drupal.org issue. See <a href="issues.html">Issue reviews and work</a>.</li>
+  <li><b>drupal-code-checks</b>: phpcs, phpstan, cspell and PHPUnit (including FunctionalJavascript), set up as drupal.org CI runs them. Used for issue work. Reviews read CI instead.</li>
+  <li><b>drupal-video-before-after</b>: the same steps recorded before and after a change.</li>
+  <li><b>drupal-project-description</b>: drupal.org project pages.</li>
+  <li><b>glab</b> (the GitLab CLI) and git reach git.drupalcode.org through a proxy that only allows writes to issue forks. See <a href="gitlab.html">GitLab access</a>.</li>
+  <li>The <a href="reference.html#skills">full skill list</a> is on the reference page.</li>
+</ul>
+
+<h2 id="enabled">What is enabled</h2>
+<p><code>ai</code>, <code>ai_api_explorer</code>, <code>key</code>, <code>dblog</code>, <code>ai_test</code>, the chosen ecosystem modules (when they can be enabled), and test module discovery (<code>$settings['extension_discovery_scan_tests'] = TRUE;</code>), so test modules such as <code>ai_test</code> can be enabled.</p>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

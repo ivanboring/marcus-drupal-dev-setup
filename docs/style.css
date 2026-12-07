@@ -1,0 +1,136 @@
+/* Docs for marcus-drupal-dev-setup. Plain CSS, light and dark. */
+:root {
+  --bg: #ffffff;
+  --fg: #1d2330;
+  --muted: #5b6475;
+  --line: #e3e6ec;
+  --panel: #f5f7fa;
+  --accent: #0b63ce;
+  --accent-soft: #e6f0fc;
+  --code-bg: #f1f3f6;
+  --warn: #8a5a00;
+  --warn-bg: #fff6e0;
+  --ok: #17703a;
+  --ok-bg: #e7f6ec;
+  --bad: #a32020;
+  --bad-bg: #fdeaea;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b;
+    --fg: #e4e7ed;
+    --muted: #9aa3b2;
+    --line: #2a303b;
+    --panel: #1a1e26;
+    --accent: #6aa8ff;
+    --accent-soft: #1c2a40;
+    --code-bg: #1c212a;
+    --warn: #f0c060;
+    --warn-bg: #2d2412;
+    --ok: #6fd28f;
+    --ok-bg: #132a1c;
+    --bad: #ff8a8a;
+    --bad-bg: #321617;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 80px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.6 var(--sans);
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+header.site {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+header.site .inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+header.site .brand { font-weight: 700; color: var(--fg); margin-right: auto; }
+header.site nav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; }
+header.site nav a { color: var(--muted); padding: 2px 0; border-bottom: 2px solid transparent; }
+header.site nav a:hover { color: var(--fg); text-decoration: none; }
+header.site nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+
+main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 1.4rem; margin: 2.2em 0 0.6em; padding-top: 0.6em; border-top: 1px solid var(--line); }
+h3 { font-size: 1.1rem; margin: 1.6em 0 0.4em; }
+p.lead { font-size: 1.15rem; color: var(--muted); margin-top: 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 0.25em 0; }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--code-bg);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+pre code { background: none; padding: 0; font-size: 0.86em; }
+
+table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); font-weight: 600; }
+td code { white-space: nowrap; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 1.2em 0; }
+.card {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--panel);
+  color: var(--fg);
+}
+a.card:hover { border-color: var(--accent); text-decoration: none; }
+.card h3 { margin: 0 0 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.card .tag { font-family: var(--mono); font-size: 0.8rem; color: var(--accent); }
+
+.note, .warn, .ok, .bad {
+  border-left: 4px solid;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin: 1em 0;
+}
+.note { border-color: var(--accent); background: var(--accent-soft); }
+.warn { border-color: var(--warn); background: var(--warn-bg); }
+.ok { border-color: var(--ok); background: var(--ok-bg); }
+.bad { border-color: var(--bad); background: var(--bad-bg); }
+.note > :first-child, .warn > :first-child, .ok > :first-child, .bad > :first-child { margin-top: 0; }
+.note > :last-child, .warn > :last-child, .ok > :last-child, .bad > :last-child { margin-bottom: 0; }
+
+.toc { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; font-size: 0.95rem; }
+.toc ul { margin: 0.3em 0; }
+
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 1em 0; font-size: 0.92rem; }
+.flow span { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 10px; }
+.flow b { color: var(--muted); font-weight: 400; }
+
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+footer .inner { max-width: 860px; margin: 0 auto; padding: 18px 20px 40px; }

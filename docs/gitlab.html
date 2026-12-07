@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitLab access · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html" aria-current="page">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>GitLab access: writes only to issue forks</h1>
+<p class="lead">In the contrib-ai setup, the agent can read everything on git.drupalcode.org, but it can only write to issue forks. A proxy enforces this, and the agent never sees your token.</p>
+
+<h2 id="why">Why a proxy</h2>
+<p>A GitLab personal access token cannot be limited to forks. With the <code>api</code> scope it can do everything your account can, including on <code>project/ai</code> if you are a maintainer. So the limit is outside the agent:</p>
+<div class="flow">
+  <span>git, glab, curl in the web container</span><b>→</b>
+  <span><code>gitlab-proxy</code> (adds your token, checks each request)</span><b>→</b>
+  <span>git.drupalcode.org</span>
+</div>
+
+<h2 id="rules">What is allowed</h2>
+<table>
+  <tr><th>Request</th><th>Result</th></tr>
+  <tr><td>Read anything: issues, MRs, comments, CI, files, <code>git fetch</code> and <code>git clone</code></td><td class="ok">Allowed</td></tr>
+  <tr><td><code>git push</code> to <code>https://git.drupalcode.org/issue/&lt;project&gt;-&lt;issue&gt;.git</code></td><td>Allowed</td></tr>
+  <tr><td>API writes to an issue fork's repository (branches, commits, files) and its own merge requests</td><td>Allowed</td></tr>
+  <tr><td><code>git push</code> to <code>project/*</code> or any other repository</td><td>Blocked (403)</td></tr>
+  <tr><td>Comments, labels, MR edits, approvals and merges</td><td>Blocked (403)</td></tr>
+  <tr><td>Creating an MR from a fork into another project</td><td>Blocked (403): you create the MR on drupal.org</td></tr>
+  <tr><td>Deleting a fork, or changing its settings or members</td><td>Blocked (403): issue forks are shared</td></tr>
+  <tr><td>GraphQL mutations</td><td>Blocked (403). GraphQL queries are allowed.</td></tr>
+</table>
+<p>A blocked request never reaches GitLab. The agent gets a message that says why, such as "Blocked by the fork-only GitLab proxy: git push only works to issue forks".</p>
+<div class="warn"><p><b>The proxy cannot stop a force-push</b> to a branch of an issue fork. The drupal-issue skill forbids force-pushes, because other people use the same fork.</p></div>
+
+<h2 id="token">The token</h2>
+<ol>
+  <li>Create it at <a href="https://git.drupalcode.org/-/user_settings/personal_access_tokens">git.drupalcode.org → Access tokens</a> with scope <code>api</code> and an expiry date.</li>
+  <li>Give it when the installer asks for the git.drupalcode.org access token. You can leave it empty: git and glab then read public data only, and pushes fail.</li>
+  <li>The setup moves the token out of <code>.ddev/.env</code> (the agent can read that file) to:
+<pre><code>~/.config/marcus-drupal-dev-setup/&lt;site&gt;/gitlab-token</code></pre>
+  Only the proxy container mounts this file.</li>
+</ol>
+<p>To add or change the token later:</p>
+<pre><code>printf '%s\n' 'glpat-…' &gt; ~/.config/marcus-drupal-dev-setup/ai-dev/gitlab-token
+ddev restart</code></pre>
+
+<h2 id="protection">How the agent is kept away from the token</h2>
+<ul>
+  <li><b>The token is not in the web container</b>: not in its environment and not in any file it can read.</li>
+  <li><b><code>.ddev/</code> is read-only inside the web container.</b> Without this, the agent could change the proxy rules, or add a compose file that mounts the token (or <code>~/.ssh</code>) into its own container at the next <code>ddev restart</code>. A prompt injection in an issue could try exactly that.</li>
+  <li><b>No DDEV SSH agent</b> in the project (<code>omit_containers: [ddev-ssh-agent]</code>), so your SSH keys never reach the container. Do not run <code>ddev auth ssh</code> for these sites.</li>
+  <li>The deny list blocks <code>ssh</code>, <code>scp</code>, <code>glab auth</code> and <code>glab config</code>.</li>
+</ul>
+<div class="note"><p>One risk stays: code the agent writes can run on your computer when <b>you</b> run it there, for example git hooks in a checkout or scripts in the project. Read what the agent changed before you run it on the host.</p></div>
+
+<h2 id="how">How git and glab use the proxy</h2>
+<p>The web container has these settings (in <code>.ddev/config.contrib-ai.yaml</code>):</p>
+<pre><code>GITLAB_HOST=gitlab-proxy         # glab talks to the proxy
+API_PROTOCOL=http                # over plain HTTP inside the Docker network
+GLAB_SEND_TELEMETRY=false
+# git rewrites every git.drupalcode.org and git.drupal.org URL to the proxy:
+url.http://gitlab-proxy/.insteadOf=https://git.drupalcode.org/
+url.http://gitlab-proxy/.insteadOf=git@git.drupal.org:
+url.http://gitlab-proxy/.insteadOf=ssh://git@git.drupal.org/</code></pre>
+<p>So the normal commands work: <code>git fetch origin</code>, <code>glab mr view 2272 -R project/ai</code>, and <code>git push ai-3586763 my-branch</code> with the fork as a remote. On your computer, git uses the real URLs and your own credentials.</p>
+<p>The proxy is nginx with a small njs policy (<code>.ddev/gitlab-proxy/policy.js</code>). The setup script <code>.dev-setup/contrib-ai-tooling.sh</code> writes it.</p>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

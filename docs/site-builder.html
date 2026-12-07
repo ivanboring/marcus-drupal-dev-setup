@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a Drupal website · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html" aria-current="page">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Build a Drupal website</h1>
+<p class="lead">Drupal CMS with a coding agent that knows the contrib modules, plus skills for theming and design.</p>
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site
+cd my-site
+ddev claude</code></pre>
+
+<h2 id="what">What you get</h2>
+<ul>
+  <li><b>Drupal CMS</b>, installed and ready, at <code>https://my-site.ddev.site</code> (<code>admin</code> / <code>admin</code>).</li>
+  <li><b>Claude Code</b> in the web container, in auto mode. See <a href="index.html#both">what both Drupal setups have</a>.</li>
+  <li><b>The module knowledge MCP server</b> (<a href="https://github.com/Drupal-AI/ddev-drupal-agent-module-knowledge-mcp">ddev-drupal-agent-module-knowledge-mcp</a>): a DDEV service that answers questions about about 10,000 contrib modules. Ask the agent "which module adds AI alt text to images?" and it searches there. Its address, <code>http://my-site.ddev.site:9130/mcp</code>, works from your computer and from the container. It is set up for Claude Code (<code>.mcp.json</code>), OpenCode and Codex.</li>
+</ul>
+
+<h2 id="skills">Design and theming skills</h2>
+<table>
+  <tr><th>Skill</th><th>From</th><th>Does</th></tr>
+  <tr><td>drupal-theme, drupal-theme-spec</td><td><a href="https://github.com/ivanboring/magoocomponentui">ivanboring/magoocomponentui</a></td><td>Build a Drupal theme from the Magoo component catalog, from a design reference or a description.</td></tr>
+  <tr><td>create-design-md</td><td><a href="https://www.ui-skills.com/skills/ibelick/create-design-md">ibelick/skills</a></td><td>Write a <code>DESIGN.md</code> from a codebase or a live site.</td></tr>
+  <tr><td>drupal-module-finder</td><td><a href="https://github.com/ivanboring/drupal-module-finder">ivanboring/drupal-module-finder</a></td><td>Find the right contrib module.</td></tr>
+</table>
+<p>The setup also has the testing, browser and video skills of both Drupal setups. See <a href="reference.html#skills">all skills</a>.</p>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

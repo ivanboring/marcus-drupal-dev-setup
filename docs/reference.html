@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html" aria-current="page">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Reference</h1>
+<div class="toc"><b>On this page</b>
+<ul>
+  <li><a href="#skills">Skills</a></li>
+  <li><a href="#commands">Commands</a></li>
+  <li><a href="#files">Files and folders in a project</a></li>
+  <li><a href="#hooks">Setup scripts</a></li>
+  <li><a href="#local">Try a change locally</a></li>
+  <li><a href="#troubleshooting">Troubleshooting</a></li>
+</ul></div>
+
+<h2 id="skills">Skills</h2>
+<p>Skills are in <code>.agents/skills/</code>, linked from <code>.claude/skills/</code>.</p>
+<table>
+  <tr><th>Skill</th><th>Setups</th><th>From</th><th>Does</th></tr>
+  <tr><td>drupal-issue</td><td>contrib-ai</td><td>this repo</td><td>Review, test or work on a drupal.org issue. <a href="issues.html">Details</a>.</td></tr>
+  <tr><td>drupal-code-checks</td><td>contrib-ai, site-builder</td><td>this repo</td><td>phpcs, phpstan, cspell and PHPUnit (Unit, Kernel, Functional, FunctionalJavascript), set up as drupal.org CI runs them: the project's own config and <code>.gitlab-ci.yml</code> variables, else the GitLab template defaults.</td></tr>
+  <tr><td>drupal-video-before-after</td><td>contrib-ai, site-builder</td><td>this repo</td><td>The same steps recorded before and after a change, joined one after the other and side by side, lined up per step, with captions.</td></tr>
+  <tr><td>drupal-manual-video-testing</td><td>contrib-ai, site-builder</td><td><a href="https://github.com/ivanboring/drupal-skills">ivanboring/drupal-skills</a></td><td>Manual testing of a drupal.org issue, recorded as a silent video.</td></tr>
+  <tr><td>drupal-project-description</td><td>contrib-ai</td><td><a href="https://github.com/ivanboring/drupal-skills">ivanboring/drupal-skills</a></td><td>drupal.org project pages.</td></tr>
+  <tr><td>agent-browser</td><td>contrib-ai, site-builder</td><td><a href="https://github.com/vercel-labs/agent-browser">vercel-labs/agent-browser</a></td><td>Drives a browser to check pages and flows.</td></tr>
+  <tr><td>drupal-module-finder</td><td>contrib-ai, site-builder</td><td><a href="https://github.com/ivanboring/drupal-module-finder">ivanboring/drupal-module-finder</a></td><td>Finds contrib modules.</td></tr>
+  <tr><td>drupal-theme, drupal-theme-spec</td><td>site-builder</td><td><a href="https://github.com/ivanboring/magoocomponentui">ivanboring/magoocomponentui</a></td><td>Builds a Drupal theme from the Magoo component catalog.</td></tr>
+  <tr><td>create-design-md</td><td>site-builder</td><td><a href="https://www.ui-skills.com/skills/ibelick/create-design-md">ibelick/skills</a></td><td>Writes a <code>DESIGN.md</code>.</td></tr>
+  <tr><td>AI Best Practices skills</td><td>contrib-ai, site-builder</td><td><a href="https://www.drupal.org/project/ai_best_practices">drupal/ai_best_practices</a></td><td>Drupal coding, configuration, testing and GitLab guidance. The installer adds them to every Drupal build.</td></tr>
+  <tr><td>drupal-orchestrator</td><td>orchestrator</td><td>this repo</td><td>Controls the sites' agents with <code>orc</code>. <a href="orchestrator.html">Details</a>.</td></tr>
+  <tr><td>herdr</td><td>orchestrator; Drupal setups if you use Herdr</td><td><a href="https://github.com/herdrdev/herdr">herdrdev/herdr</a></td><td>Controls Herdr: panes, tabs, other agents.</td></tr>
+  <tr><td>find-skills</td><td>all</td><td><a href="https://github.com/vercel-labs/skills">vercel-labs/skills</a></td><td>Finds more skills.</td></tr>
+</table>
+
+<h2 id="commands">Commands</h2>
+<p>The skill scripts work in the web container and from the project root on your computer (they then run themselves in the container).</p>
+
+<h3><code>issue</code>: checkouts per issue</h3>
+<pre><code>.agents/skills/drupal-issue/issue list
+.agents/skills/drupal-issue/issue work &lt;issue&gt; [--base BRANCH] [--branch NAME]
+.agents/skills/drupal-issue/issue review &lt;issue&gt; &lt;mr&gt; [--target BRANCH]
+.agents/skills/drupal-issue/issue use &lt;name&gt;|main
+.agents/skills/drupal-issue/issue remove &lt;name&gt; [--force]
+# every command takes --project &lt;name&gt; (default: ai)</code></pre>
+
+<h3><code>fetch-issue.sh</code>: an issue and its MRs as text</h3>
+<pre><code>.agents/skills/drupal-issue/fetch-issue.sh &lt;issue&gt; [mr] [project]   # default project: ai</code></pre>
+<p>Prints the issue, the related MRs, each MR's description, commits and diff, the CI jobs and the test results. Comments need the GitLab token.</p>
+
+<h3><code>bc-check.sh</code>: breaking change candidates</h3>
+<pre><code>.agents/skills/drupal-issue/bc-check.sh &lt;checkout&gt; [base-ref]   # e.g. worktrees/ai/3586763-mr2272 origin/1.x</code></pre>
+
+<h3><code>checks.sh</code>: code checks and tests</h3>
+<pre><code>.agents/skills/drupal-code-checks/checks.sh phpcs   &lt;path&gt;
+.agents/skills/drupal-code-checks/checks.sh phpstan &lt;path&gt;
+.agents/skills/drupal-code-checks/checks.sh cspell  &lt;path&gt;
+.agents/skills/drupal-code-checks/checks.sh all     &lt;path&gt;          # phpcs, phpstan and cspell
+.agents/skills/drupal-code-checks/checks.sh phpunit &lt;test file|dir&gt;
+.agents/skills/drupal-code-checks/checks.sh fjs     &lt;test file|dir&gt;   # FunctionalJavascript, on Xvfb</code></pre>
+<p>Paths are relative to the project root, such as <code>web/modules/contrib/ai</code>.</p>
+
+<h3><code>vt</code>: before/after videos</h3>
+<pre><code>VT_NAME=ai-3586763 .agents/skills/drupal-video-before-after/vt preflight
+vt snapshot save|restore|list [label]
+vt side before --code "issue use main"
+vt side after  --code "issue use 3586763-mr2272"
+vt compose                     # joined and side by side
+vt frame &lt;label|file&gt; &lt;seconds&gt;   # one frame as PNG, to check a video</code></pre>
+
+<h3><code>orc</code>: the orchestrator</h3>
+<p>See <a href="orchestrator.html#orc">Orchestrator</a>.</p>
+
+<h2 id="files">Files and folders in a project</h2>
+<table>
+  <tr><th>Path</th><th>What</th></tr>
+  <tr><td><code>AGENTS.md</code>, <code>CLAUDE.md</code></td><td>Agent instructions. <code>CLAUDE.md</code> imports <code>AGENTS.md</code>.</td></tr>
+  <tr><td><code>.agents/skills/</code></td><td>The skills. <code>.claude/skills</code> links here.</td></tr>
+  <tr><td><code>.mcp.json</code></td><td>The module knowledge MCP server for Claude Code.</td></tr>
+  <tr><td><code>.dev-setup/</code></td><td>The setup scripts, so you can run them again. <code>checkouts.txt</code> lists the git checkouts (contrib-ai).</td></tr>
+  <tr><td><code>worktrees/&lt;project&gt;/</code></td><td>Git checkouts, one per issue (contrib-ai).</td></tr>
+  <tr><td><code>suggestions/&lt;project&gt;/&lt;issue&gt;-&lt;slug&gt;/</code></td><td>Reports, comments and notes from drupal-issue.</td></tr>
+  <tr><td><code>.ddev/.env</code></td><td>Install answers and API keys. Never commit it. The GitLab token is moved out.</td></tr>
+  <tr><td><code>.ddev/gitlab-proxy/</code>, <code>.ddev/docker-compose.gitlab-proxy.yaml</code></td><td>The fork-only GitLab proxy (contrib-ai).</td></tr>
+  <tr><td><code>.ddev/web-build/</code></td><td>Extra tools in the web image: browser, video, glab.</td></tr>
+  <tr><td><code>~/.config/marcus-drupal-dev-setup/&lt;site&gt;/gitlab-token</code></td><td>On your computer: the GitLab token, read only by the proxy.</td></tr>
+</table>
+
+<h2 id="hooks">Setup scripts</h2>
+<p>The installer reads the JSON configs in <code>.drupalaibp/</code> and runs these scripts at points in its build (<a href="https://project.pages.drupalcode.org/one_line_installer/drupalaibp-json/">config reference</a>):</p>
+<table>
+  <tr><th>Script</th><th>When</th><th>Where</th><th>Does</th></tr>
+  <tr><td><code>dev-tooling.sh</code></td><td><code>before_ddev_start</code></td><td>host</td><td>Drupal setups: browser and video tools in the web image; Claude starts without first-run screens.</td></tr>
+  <tr><td><code>contrib-ai-tooling.sh</code></td><td><code>before_ddev_start</code></td><td>host</td><td>glab in the web image, the fork-only GitLab proxy, the token out of <code>.ddev/.env</code>, read-only <code>.ddev/</code> in the container, no SSH agent.</td></tr>
+  <tr><td><code>contrib-ai-checkout.sh</code></td><td><code>before_provision_from_config</code></td><td>web</td><td>Checkouts in <code>worktrees/</code>, path repositories, require-dev packages, test module discovery.</td></tr>
+  <tr><td><code>contrib-ai-modules.sh</code></td><td><code>provision_from_config_done</code></td><td>web</td><td>Enables the ecosystem modules.</td></tr>
+  <tr><td><code>contrib-ai-providers.sh</code></td><td><code>provision_from_config_done</code></td><td>web</td><td>Providers, Key entities and default models.</td></tr>
+  <tr><td><code>knowledge-mcp.sh</code></td><td><code>restart_ddev_done</code></td><td>web</td><td>Points the agents at the MCP server.</td></tr>
+  <tr><td><code>herdr-skill.sh</code></td><td><code>install_skills_done</code></td><td>web</td><td>The Herdr skill, when you use Herdr.</td></tr>
+  <tr><td><code>claude-md.sh</code></td><td><code>write_agents_md_block_done</code></td><td>host</td><td><code>CLAUDE.md</code> that imports <code>AGENTS.md</code>.</td></tr>
+  <tr><td><code>orchestrator-check.sh</code>, <code>orchestrator-done.sh</code></td><td><code>before_ddev_start</code>, <code>announce_complete_done</code></td><td>host</td><td>Orchestrator: checks the host tools; stops the folder's DDEV project.</td></tr>
+</table>
+<p>Host scripts are copied one file at a time, so each one must be self-contained.</p>
+
+<h2 id="local">Try a change locally</h2>
+<p>Point the installer at a local checkout of the repository:</p>
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) /path/to/marcus-drupal-dev-setup --config contrib-ai</code></pre>
+<p>The skills still come from GitHub. To test changed skills, copy them into a project's <code>.agents/skills/</code>, or make a copy of the configs whose skill entries point at a local folder (<code>"repo": "./.test-skills"</code> plus <code>"copy_paths": ["./.test-skills"]</code>).</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Fix</th></tr>
+  <tr><td>The installer asks you to log in to GitHub</td><td>The repository URL is wrong or private. Use <code>https://github.com/ivanboring/marcus-drupal-dev-setup</code>.</td></tr>
+  <tr><td>DDEV asks for <code>sudo</code> for <code>&lt;name&gt;.ddev.site</code></td><td>The name does not resolve. Add it to <code>/etc/hosts</code>, or run with <code>DDEV_NONINTERACTIVE=true</code>.</td></tr>
+  <tr><td>Pushes from the agent fail with 401</td><td>No GitLab token, or it expired. See <a href="gitlab.html#token">The token</a>.</td></tr>
+  <tr><td>glab or git reads fail with 401</td><td>The token is wrong or expired: GitLab rejects every request with a bad token. Fix or empty the token file and <code>ddev restart</code>.</td></tr>
+  <tr><td>An agent push is blocked with 403</td><td>The target is not an issue fork. That is intended. Push from your computer.</td></tr>
+  <tr><td>A changed API key does not work</td><td><code>ddev restart</code>, then <code>ddev exec bash .dev-setup/contrib-ai-providers.sh</code>.</td></tr>
+  <tr><td><code>orc start</code> says the agent waits at a setup screen</td><td>Answer it in the pane (<code>herdr agent focus &lt;name&gt;</code>), then <code>orc prompt</code>.</td></tr>
+  <tr><td>The disk fills up</td><td>Each Drupal setup builds a web image of about 5 GB. Delete sites you do not need (<code>ddev delete</code>, then remove the image), and prune the Docker build cache. Do not run <code>docker volume prune</code>: it deletes the databases of stopped sites.</td></tr>
+</table>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

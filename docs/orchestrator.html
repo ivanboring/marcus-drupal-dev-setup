@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchestrator · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html" aria-current="page">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Orchestrate agents across sites</h1>
+<p class="lead">One agent on your computer that starts, prompts and reads the coding agents in your DDEV sites and Coder workspaces. It uses <a href="https://herdr.dev">Herdr</a>, a terminal multiplexer for coding agents.</p>
+
+<h2 id="needs">What you need on your computer</h2>
+<ul>
+  <li><b>Herdr</b>: <code>curl -fsSL https://herdr.dev/install.sh | sh</code> (or <code>brew install herdr</code>).</li>
+  <li><b>Claude Code</b>: the orchestrator runs on your computer, not in DDEV.</li>
+  <li><b>jq</b>.</li>
+  <li><b>The <code>coder</code> CLI</b>, logged in (<code>coder login &lt;url&gt;</code>), only for Coder workspaces.</li>
+</ul>
+<p>The installer checks these and tells you what is missing. It installs nothing on your computer.</p>
+
+<h2 id="start">Starting the orchestrator</h2>
+<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
+
+herdr                        # then, in its pane:
+cd orchestrator
+claude</code></pre>
+<p>The folder is a small DDEV project only so the installer can add the skills. Its DDEV project is not needed and is stopped after the install.</p>
+<p>Ask it things like:</p>
+<ul>
+  <li>"Which sites and agents are there?"</li>
+  <li>"Review issue 3586763 MR !2272 in my ai-dev site."</li>
+  <li>"Start the agent in my-site and ask it to add a contact form."</li>
+  <li>"What is the agent in ai-dev doing?"</li>
+</ul>
+
+<h2 id="orc">The <code>orc</code> commands</h2>
+<p>The orchestrator's <b>drupal-orchestrator</b> skill uses <code>orc</code>. You can also run it yourself in any Herdr pane:</p>
+<pre><code>O=.agents/skills/drupal-orchestrator/orc</code></pre>
+<table>
+  <tr><th>Command</th><th>Does</th></tr>
+  <tr><td><code>orc sites [--coder]</code></td><td>Lists the DDEV sites: status, the setup each was built with, URL, and their agents. <code>--coder</code> also lists Coder workspaces and the DDEV sites in them.</td></tr>
+  <tr><td><code>orc start &lt;site&gt; [--prompt TEXT]</code></td><td>Starts the site if needed, opens a Herdr workspace in its folder, starts <code>ddev claude</code> there and names the agent after the site. Then sends the prompt, if given.</td></tr>
+  <tr><td><code>orc start &lt;name&gt; --coder &lt;workspace&gt; --dir &lt;folder&gt;</code></td><td>The same for a DDEV site in a Coder workspace, over <code>coder ssh</code>.</td></tr>
+  <tr><td><code>orc agents</code></td><td>The agents in this Herdr session: name, status, pane, folder.</td></tr>
+  <tr><td><code>orc prompt &lt;agent&gt; "&lt;text&gt;" [--wait]</code></td><td>Sends a task. With <code>--wait</code>, returns when the agent is idle, done or blocked.</td></tr>
+  <tr><td><code>orc wait &lt;agent&gt; [--until done,blocked] [--timeout S]</code></td><td>Waits for a status change.</td></tr>
+  <tr><td><code>orc read &lt;agent&gt; [--lines N]</code></td><td>Shows the agent's recent output.</td></tr>
+  <tr><td><code>orc issue &lt;site&gt; review &lt;issue&gt; &lt;mr&gt;</code><br><code>orc issue &lt;site&gt; test &lt;issue&gt;</code><br><code>orc issue &lt;site&gt; work &lt;issue&gt;</code></td><td>Gives a contrib-ai site's agent a drupal.org issue (its <a href="issues.html">drupal-issue skill</a>). Starts the agent if needed.</td></tr>
+  <tr><td><code>orc stop &lt;site&gt;</code></td><td><code>ddev stop</code>, when none of the site's agents is working.</td></tr>
+</table>
+
+<h2 id="how">How it works</h2>
+<ul>
+  <li>Each site's agent runs in its own Herdr workspace as <code>HERDR_AGENT=claude ddev claude</code>. The variable tells Herdr that the process in the container is Claude, so Herdr can follow its status (working, blocked, done) from the screen.</li>
+  <li>Claude in the container starts without first-run screens. If a setup, login or trust screen still shows, <code>orc start</code> stops and tells you to answer it in the pane (<code>herdr agent focus &lt;name&gt;</code>), so a prompt does not land in it.</li>
+  <li><code>orc start</code> waits for Claude's input line before it sends a prompt.</li>
+  <li>Every drupal-issue run ends with one <a href="issues.html#verdicts">summary line</a>. The orchestrator reads it and the files the agent wrote, and reports to you.</li>
+</ul>
+
+<h2 id="rules">Rules the orchestrator follows</h2>
+<ul>
+  <li>It never answers an agent's permission prompt. A <b>blocked</b> agent means a question or a permission: it tells you.</li>
+  <li>It never sends secrets (API keys, tokens) to an agent.</li>
+  <li>It never pushes or posts on drupal.org or GitHub, and does not ask agents to.</li>
+  <li>It only prompts agents it started or that you named. Other agents in your Herdr session are your own work.</li>
+  <li>One task per agent at a time, and <code>orc wait</code> instead of polling.</li>
+  <li>Memory is limited: before it starts another site, it checks what runs and suggests <code>orc stop</code> for sites that are done.</li>
+</ul>
+
+<h2 id="coder">Coder workspaces</h2>
+<p><code>orc sites --coder</code> lists your Coder workspaces and, for running ones, the DDEV sites inside (<code>coder ssh &lt;workspace&gt; -- ddev list</code>). <code>orc start &lt;name&gt; --coder &lt;workspace&gt; --dir &lt;folder&gt;</code> starts the workspace if needed, then runs <code>ddev claude</code> in that folder over <code>coder ssh</code>, in a Herdr workspace on your computer. <code>orc read</code>, <code>prompt</code> and <code>wait</code> then work the same way.</p>
+<div class="note"><p>The Coder part is not tested end to end yet: it needs a Coder workspace with Docker and DDEV.</p></div>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

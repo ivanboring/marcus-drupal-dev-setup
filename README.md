@@ -1,7 +1,8 @@
 # Marcus's Drupal dev setups
 
 Three setups for the [One Line Installer](https://project.pages.drupalcode.org/one_line_installer/)
-(`drupalaibp`):
+(`drupalaibp`).
+Full documentation: **https://ivanboring.github.io/marcus-drupal-dev-setup/** (source in `docs/`).
 
 | Setup | For | Config |
 |---|---|---|
@@ -71,13 +72,16 @@ Drupal 11 with the standard profile, and these questions:
 
 - **Point it at an issue.** `ddev claude`, then "review issue 3586091 MR !371", "test
   https://www.drupal.org/project/ai/issues/3586763" or "work on issue 3586091". The
-  **drupal-issue** skill reads the issue and MR, puts the code in its own checkout, tests
-  it on the target branch and with the MR (tests that must fail without the fix, browser
-  checks, screenshots, before/after video), goes through 18 review checks and asks whether it adds technical debt, reads CI instead of rerunning tests, checks for breaking changes (a breaking MR is
-  never recommended as RTBC; `bc-check.sh` lists the candidates), and writes a report and a short comment to
-  `suggestions/<project>/<issue>-<slug>/`. For issue work it writes the fix and a test on
-  a local branch, plus a draft MR description, and pushes to the issue fork only when you
-  ask. Comments and MRs stay yours to post.
+  **drupal-issue** skill reads the issue and MR, puts the MR in its own checkout,
+  reproduces the bug on the target branch, tests the MR by hand in a browser (screenshots,
+  before/after video), goes through 18 review checks and asks whether the change adds
+  technical debt. Two things decide the verdict: a breaking change (`bc-check.sh` lists
+  the candidates) and missing tests or documentation; either means needs work, never RTBC.
+  It reads CI for tests and code checks instead of running them. It writes a report and a
+  short comment in simple technical English to `suggestions/<project>/<issue>-<slug>/`.
+  For issue work it writes the fix with tests and documentation on a local branch, plus a
+  draft MR description, and pushes to the issue fork only when you ask. Comments and MRs
+  stay yours to post.
 - **One checkout per issue.** The AI module and each chosen ecosystem module are git clones
   in `worktrees/<project>/main`; each issue gets another clone in
   `worktrees/<project>/<issue>` (or `<issue>-mr<iid>` for a review).

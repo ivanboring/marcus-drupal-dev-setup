@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue reviews and work · Drupal dev setups</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a class="brand" href="index.html">Drupal dev setups</a>
+  <nav>
+    <a href="index.html">Overview</a>
+    <a href="contrib-ai.html">Contribute to AI</a>
+    <a href="issues.html" aria-current="page">Issue reviews</a>
+    <a href="gitlab.html">GitLab access</a>
+    <a href="site-builder.html">Site builder</a>
+    <a href="orchestrator.html">Orchestrator</a>
+    <a href="reference.html">Reference</a>
+  </nav>
+</div></header>
+<main>
+<h1>Issue reviews and work</h1>
+<p class="lead">The <b>drupal-issue</b> skill reviews and tests a merge request, or writes the fix for an issue. It is part of the <a href="contrib-ai.html">contrib-ai</a> setup.</p>
+
+<div class="toc"><b>On this page</b>
+<ul>
+  <li><a href="#start">How to start one</a></li>
+  <li><a href="#review">What a review does</a></li>
+  <li><a href="#checks">The 18 review checks</a></li>
+  <li><a href="#bc">Breaking changes</a></li>
+  <li><a href="#tests-docs">Enough tests and documentation</a></li>
+  <li><a href="#ci">Tests and code checks: CI, not local runs</a></li>
+  <li><a href="#output">What you get</a></li>
+  <li><a href="#comment">The comment</a></li>
+  <li><a href="#verdicts">Verdicts and the summary line</a></li>
+  <li><a href="#work">Issue work</a></li>
+  <li><a href="#rules">Rules the agent follows</a></li>
+</ul></div>
+
+<h2 id="start">How to start one</h2>
+<h3>Ask the agent in the site</h3>
+<pre><code>cd ai-dev
+ddev claude</code></pre>
+<p>Then ask in plain words. Claude picks the skill from what you ask:</p>
+<ul>
+  <li>"review issue 3586763 MR !2272"</li>
+  <li>"test https://www.drupal.org/project/ai/issues/3586763"</li>
+  <li>"is !2272 ready for RTBC?"</li>
+  <li>"work on issue 3586091 in ai_agents"</li>
+</ul>
+<p>You can also name the skill: <code>/drupal-issue review 3586763 !2272</code>.</p>
+<h3>From the orchestrator</h3>
+<pre><code>orc issue ai-dev review 3586763 2272
+orc issue ai-dev test 3586763
+orc issue ai-dev work 3586091</code></pre>
+<p>This starts the site's agent if needed and gives it the task. See <a href="orchestrator.html">Orchestrator</a>.</p>
+
+<h2 id="review">What a review does</h2>
+<ol>
+  <li><b>Read.</b> <code>fetch-issue.sh</code> saves the issue, the related MRs, each MR's description, commits and diff, the CI jobs and the results of the tests the MR adds or changes to <code>issue.txt</code>. The agent collects the problem, the acceptance criteria, the testing steps and every claim in the MR description.</li>
+  <li><b>Reproduce on the target branch first.</b> The site runs <code>main</code>. If the problem does not reproduce, the review says so.</li>
+  <li><b>Switch to the MR.</b> <code>issue review</code> merges the MR onto the current target branch in its own checkout, and the site switches to it.</li>
+  <li><b>Code review</b> with the <a href="#checks">18 checks</a> and the technical debt question.</li>
+  <li><b>Breaking changes.</b> A <a href="#bc">separate step</a> that decides the verdict.</li>
+  <li><b>Enough tests and documentation.</b> <a href="#tests-docs">Another step</a> that decides the verdict.</li>
+  <li><b>Manual test before and after</b> with the same data and steps, in a browser (agent-browser). Measure, not guess. Screenshots, and a before/after video when the change is visible.</li>
+  <li><b>Read CI</b> for tests and code checks. <a href="#ci">No local test runs.</a></li>
+  <li><b>Write</b> <code>test-report.md</code> and <code>issue-comment.md</code>.</li>
+  <li><b>Finish</b> with one summary line. The site stays on the MR checkout so you can look at it.</li>
+</ol>
+<p><b>Follow-up review</b> (new commits after a review): the agent compares the old and new MR head, checks each point of the earlier comment, and writes <code>issue-comment-followup.md</code> with one line per point: fixed or not.</p>
+
+<h2 id="checks">The 18 review checks</h2>
+<p>Every check gets a row in the report: <b>OK</b>, <b>finding</b> or <b>not relevant</b> (with the reason).</p>
+<table>
+  <tr><th>Check</th><th>Question</th></tr>
+  <tr><td>Backwards compatibility</td><td>Does it break existing functionality, APIs or integrations? <a href="#bc">This decides the verdict.</a></td></tr>
+  <tr><td>Consistency</td><td>Does it follow established patterns in the existing codebase?</td></tr>
+  <tr><td>Drupal standards</td><td>Does it follow Drupal's coding standards and best practices?</td></tr>
+  <tr><td>Architecture</td><td>Is the functionality in the right place and at the right abstraction level?</td></tr>
+  <tr><td>Reusability</td><td>Could existing functionality be reused instead of new code?</td></tr>
+  <tr><td>Extensibility</td><td>Can other modules extend or alter it where appropriate?</td></tr>
+  <tr><td>Simplicity</td><td>Is the solution unnecessarily complex or overengineered?</td></tr>
+  <tr><td>Maintainability</td><td>Is the code understandable and easy to maintain?</td></tr>
+  <tr><td>Naming</td><td>Are classes, methods, variables and configuration named consistently and clearly?</td></tr>
+  <tr><td>Scope</td><td>Does it solve the problem without unrelated changes?</td></tr>
+  <tr><td>Security</td><td>Does it add security or access control problems?</td></tr>
+  <tr><td>Performance</td><td>Does it add unnecessary processing, database queries or AI calls?</td></tr>
+  <tr><td>Error handling</td><td>Are failures and edge cases handled, such as a provider that is down?</td></tr>
+  <tr><td>Dependencies</td><td>Does it add unnecessary dependencies or tight coupling?</td></tr>
+  <tr><td>Test coverage</td><td>Is the new or changed behaviour tested, including the bug case? <a href="#tests-docs">Must be enough.</a></td></tr>
+  <tr><td>Documentation</td><td>Are comments, docblocks and documentation accurate? <a href="#tests-docs">Must be enough.</a></td></tr>
+  <tr><td>Upgrade path</td><td>Do existing installations and configurations keep working?</td></tr>
+  <tr><td>Provider agnosticism</td><td>Does it assume a specific AI provider or model?</td></tr>
+</table>
+<p><b>The overall question:</b> does this change add technical debt or reduce it? The answer goes in the report and in the comment.</p>
+<p>Before a finding goes into the report, the agent confirms it in the browser or with <code>drush php:script</code>. What it could not confirm becomes a question. Each finding has a severity: <b>blocking</b> (bug, security, breaking change, data loss), <b>should fix</b> or <b>nit</b>.</p>
+
+<h2 id="bc">Breaking changes</h2>
+<div class="bad"><p><b>Breaking changes are not allowed.</b> A breaking MR is never recommended as RTBC.</p></div>
+<p>A change is breaking when code, themes, configuration or sites that work today stop working, or work differently, after the update, without anyone changing them.</p>
+<p><code>bc-check.sh</code> lists the candidates from the diff. The agent checks each one, and also looks at behaviour, which the script cannot see:</p>
+<pre><code>.agents/skills/drupal-issue/bc-check.sh worktrees/ai/3586763-mr2272 origin/1.x</code></pre>
+<table>
+  <tr><th>It finds</th><th>Example</th></tr>
+  <tr><td>Removed or changed public and protected methods, constants and properties</td><td>A parameter added to a public method</td></tr>
+  <tr><td>Methods added to interfaces or abstract classes</td><td>Other modules' implementations break</td></tr>
+  <tr><td>Deleted or renamed files</td><td>A class moved without an alias</td></tr>
+  <tr><td>Renamed or removed service ids, routes, permissions, libraries, requirements</td><td><code>ai.provider</code> renamed</td></tr>
+  <tr><td>Config schema and default config changes</td><td>A key renamed without an update hook</td></tr>
+  <tr><td>Hooks, event names, plugin attributes and annotations</td><td>A hook removed</td></tr>
+  <tr><td>Twig output, JavaScript <code>Drupal.*</code> APIs and behaviours</td><td>A template variable removed</td></tr>
+  <tr><td><code>composer.json</code> requirements</td><td>A higher PHP or core version</td></tr>
+  <tr><td>Removed or renamed update hooks</td><td>Sites get out of step</td></tr>
+  <tr><td>Added deprecations (the good way)</td><td>The old method still works and calls the new one</td></tr>
+</table>
+<p><b>Not breaking:</b> code marked <code>@internal</code>, <code>private</code> members, changes inside <code>final</code> classes, tests, and code that is not in any release yet. A change with a BC layer is also not breaking: the old way still works, is marked <code>@deprecated</code> and triggers <code>E_USER_DEPRECATED</code>.</p>
+<p>The report says <code>Breaking change: no</code>, <code>yes</code> or <code>unclear</code>:</p>
+<ul>
+  <li><b>yes</b>: the verdict is <code>needs work (breaking change)</code>. The comment says what breaks, for whom, and the non-breaking way.</li>
+  <li><b>unclear</b>: the verdict is <code>needs work (possible breaking change)</code>, with a question for the maintainers.</li>
+  <li><b>Only exception:</b> the MR targets a new major branch that has no stable release yet, such as 2.x before <code>2.0.0</code>. Breaks are allowed there, but the report still lists them.</li>
+</ul>
+
+<h2 id="tests-docs">Enough tests and documentation</h2>
+<div class="bad"><p><b>Missing tests or documentation means needs work.</b> The verdict is <code>needs work (missing tests)</code>, <code>needs work (missing documentation)</code> or both.</p></div>
+<p><b>Tests.</b> The report lists each behaviour the MR adds or changes, with the test that covers it. Enough means:</p>
+<ul>
+  <li>the bug in the issue has a test that fails without the fix;</li>
+  <li>each new or changed behaviour is tested, including error and edge cases (empty input, missing config, a provider error), not only the happy path;</li>
+  <li>the right test level: Unit or Kernel for logic, Functional for forms, routes and access, FunctionalJavascript for browser behaviour;</li>
+  <li>assertions that would catch a regression: the exact value or text, not only "no error".</li>
+</ul>
+<p>A change that cannot be tested automatically, such as pure styling, needs a reason and manual testing steps in the MR. Changes only to docs, comments or tests need no new tests.</p>
+<p><b>Documentation.</b> The report lists what needs documentation and where it is. Enough means:</p>
+<ul>
+  <li>accurate docblocks on new or changed classes, methods, hooks, events and plugin attributes;</li>
+  <li><code>*.api.php</code> for new hooks, and the module's README or documentation for new features, settings, plugins or APIs;</li>
+  <li>help text in forms for new or changed settings;</li>
+  <li>a change record or deprecation note when an API or behaviour changes;</li>
+  <li>an MR description that says what changed, why, and how to test it.</li>
+</ul>
+<p>A fix with no visible or API change needs no documentation beyond accurate comments. The same bar applies to <a href="#work">issue work</a>: the agent writes the tests and documentation a reviewer would ask for.</p>
+
+<h2 id="ci">Tests and code checks: CI, not local runs</h2>
+<p>A review does <b>not</b> run phpcs, phpstan, cspell or PHPUnit. CI runs them on the MR. The review reads the results:</p>
+<ul>
+  <li><b>Pipeline failed:</b> it names the failing job and the first error. That is needs work.</li>
+  <li><b>A new or changed test is <code>NOT RUN</code></b>, for example a FunctionalJavascript test without <code>@group &lt;issue&gt;</code> on an issue branch: it says so and asks for the tag.</li>
+  <li><b>Does a new test fail without the fix?</b> CI's manual "test-only changes" job shows this. If it did not run, the comment asks the author to run it.</li>
+  <li><b>No pipeline yet</b>, or one older than the head commit: the review says so.</li>
+</ul>
+<p>Issue work is different: it writes code, so it runs the tests and checks itself.</p>
+
+<h2 id="output">What you get</h2>
+<pre><code>suggestions/ai/3586763-required-array-schema/
+  issue.txt            the issue, MRs, diffs and CI results
+  test-report.md       the full record
+  issue-comment.md     a short comment for you to post
+  screenshots/         before and after
+  suggested-fix.diff   only when the review suggests code (not run by CI)</code></pre>
+<p><b><code>test-report.md</code></b> has: the issue and MR links and the head commit; the verdict; <code>Breaking change: no | yes | unclear</code>; the acceptance criteria against the evidence; the table of the 18 checks and the technical debt answer; the test table and the documentation table; the findings (severity, check, <code>path:line</code>, suggestion); the steps and measurements; the CI results; open points; and which checkout the site runs.</p>
+
+<h2 id="comment">The comment</h2>
+<p>Under 200 words, at most three images, in your voice: you post it after you check it. It starts with "I had AI test …" and ends with an AI disclosure line. With a video, it also says the video should be viewed for possible errors.</p>
+<p><b>Simple technical English</b>, because many readers are not native speakers and some use translation tools:</p>
+<ul>
+  <li>Short sentences, one point each. Common words: "use", not "leverage".</li>
+  <li>No idioms, jokes or filler words.</li>
+  <li>Exact names of classes, methods, files and settings. Say what happens and why: "<code>foo()</code> returns NULL when the provider has no models, so the form shows an empty list".</li>
+  <li>Say what to change, not only what is wrong.</li>
+</ul>
+<p>The agent never posts the comment, changes the issue status or sets RTBC. You do that.</p>
+
+<h2 id="verdicts">Verdicts and the summary line</h2>
+<p>Every run ends with one line that you, or the orchestrator, can read from the terminal:</p>
+<pre><code>DRUPAL-ISSUE 3586763 review: needs work (breaking change) | suggestions/ai/3586763-required-array-schema/ | site runs ai:3586763-mr2272</code></pre>
+<table>
+  <tr><th>Run</th><th>Verdicts</th></tr>
+  <tr><td>Review</td><td><code>RTBC</code>, <code>needs work</code>, <code>needs work (breaking change)</code>, <code>needs work (possible breaking change)</code>, <code>needs work (missing tests)</code>, <code>needs work (missing documentation)</code>, <code>cannot reproduce</code>, <code>no open MR</code></td></tr>
+  <tr><td>Work</td><td><code>ready for MR</code>, <code>blocked: &lt;reason&gt;</code>, <code>blocked: needs a breaking change</code></td></tr>
+</table>
+
+<h2 id="work">Issue work</h2>
+<ol>
+  <li><code>issue work &lt;issue&gt;</code> makes a checkout on a new branch, and the site switches to it.</li>
+  <li>Reproduce on <code>main</code> first.</li>
+  <li>Fix the cause, and do every task in the issue. <b>No breaking changes:</b> keep old methods, names and config working with a deprecated BC layer. If the fix needs a break, the agent stops and asks.</li>
+  <li>Add tests: one that fails without the fix, and one for each new or changed behaviour and its error cases. Prove the first one fails without the fix.</li>
+  <li>Write the documentation: docblocks, <code>*.api.php</code>, README or docs, form help text.</li>
+  <li>Run the checks (drupal-code-checks) so the MR arrives clean.</li>
+  <li>Write <code>notes.md</code> with a draft MR description.</li>
+  <li>Push to the issue fork only when you ask. Never a force-push: issue forks are shared.</li>
+</ol>
+
+<h2 id="rules">Rules the agent follows</h2>
+<ul>
+  <li>GitLab is read-only except issue forks. The <a href="gitlab.html">proxy</a> enforces this.</li>
+  <li>Comments, labels, status and MRs are yours to post. The agent writes them to files.</li>
+  <li>Commit only when asked. Push only to the issue fork, only when asked.</li>
+  <li>Never print or log API keys. The GitLab token is not in the container.</li>
+  <li>Only write what it checked. Anything it could not confirm is a question, not a finding.</li>
+</ul>
+</main>
+<footer><div class="inner">Marcus's Drupal dev setups · <a href="https://github.com/ivanboring/marcus-drupal-dev-setup">GitHub</a></div></footer>
+</body>
+</html>

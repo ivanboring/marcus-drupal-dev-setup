@@ -71,15 +71,15 @@ table: **OK**, **finding** (with the finding's row) or **not relevant** (say why
 | Performance | Unnecessary processing, database queries, cache misses or AI calls (an AI call costs money and time: count them). |
 | Error handling | Are failures and edge cases handled: empty, null, very long and non-ASCII input, missing config, a provider that is down or returns an error? |
 | Dependencies | New dependencies (Composer, modules, libraries) or tight coupling to a class that should be an interface or a service? |
-| Test coverage | Is the new or changed behaviour tested, including the bug case and not just the happy path? Judge by reading; CI runs them (step 6). |
-| Documentation | Are comments, docblocks, README, help text and `*.api.php` accurate for the new behaviour? |
+| Test coverage | Is the new or changed behaviour tested, including the bug case and not just the happy path? Step 5 decides whether it is enough. |
+| Documentation | Are comments, docblocks, README, help text and `*.api.php` accurate for the new behaviour? Step 5 decides whether it is enough. |
 | Upgrade path | Do existing installations keep working: update hooks for stored config or schema, defaults for new settings, existing content? |
 | Provider agnosticism | Does it assume a specific AI provider or model (model names, provider ids, response shapes, features only some providers have)? It should work through the AI module's abstractions. |
 
 **Overall: does this change add technical debt or reduce it?** One or two sentences with the
 reason, in the report and in the comment.
 
-Do not run phpcs, phpstan, cspell or the tests: CI does that (step 6).
+Do not run phpcs, phpstan, cspell or the tests: CI does that (step 7).
 
 **Check each finding before you write it down:** reproduce it in the browser or with
 `drush php:script`. What you could not confirm goes in as a question.
@@ -128,7 +128,43 @@ break (`path:line`, who it breaks, a concrete example) and the non-breaking way 
   (for example 2.x with no `2.0.0` tag: `git tag -l '2.*'`). Breaking changes are allowed
   there; still list them in the report.
 
-## 5. Reproduce first, then test the fix
+## 5. Enough tests and documentation (this also decides the verdict)
+
+An MR needs **ample tests and documentation** for what it changes. Missing tests or
+documentation is a **blocking** finding: the verdict is **needs work (missing tests)**,
+**needs work (missing documentation)** or **needs work (missing tests and documentation)**.
+
+**Tests.** List each behaviour the MR adds or changes, and for each one the test that
+covers it (file and method). Judge by reading the tests and the CI results (step 7); do
+not run them. Ample means:
+- the bug in the issue has a test that fails without the fix (CI's "test-only changes" job
+  shows it, or the test clearly asserts the broken behaviour);
+- each new or changed behaviour is tested, including its error and edge cases (empty input,
+  missing config, a provider error), not only the happy path;
+- the right level: Unit or Kernel for logic, Functional for forms, routes and access,
+  FunctionalJavascript for browser behaviour;
+- assertions that would catch a regression (the exact value or text, not only "no error").
+A change that cannot be tested automatically (for example pure styling): say why, and
+check that the MR gives manual testing steps instead. Changes only to docs, comments or
+tests need no new tests.
+
+**Documentation.** What a developer, site builder or user needs to use or understand the
+change:
+- docblocks on new or changed classes, methods, hooks, events and plugin attributes, and
+  they match what the code does;
+- `*.api.php` for new hooks, and the module's documentation (`README.md`, `docs/`, the
+  documentation site) for new features, settings, plugins or APIs;
+- help text and descriptions in forms for new or changed settings;
+- an update or deprecation note (change record, `@deprecated` with the link) when an API or
+  behaviour changes;
+- the MR description explains what changed, why, and how to test it.
+Fixes with no visible or API change need no documentation beyond accurate comments.
+
+In the report: a **test table** (behaviour, covering test, enough: yes or no) and a
+**documentation table** (what needs docs, where it is, enough: yes or no). In the comment:
+name each missing test or document in one sentence.
+
+## 6. Reproduce first, then test the fix
 
 On main (`$I/issue use main`), reproduce the problem. If it does not reproduce, report it:
 the issue may be fixed already, or the steps are wrong.
@@ -174,7 +210,7 @@ non-ASCII characters; wrap each `eval` in `(() => { … })()` (variables leak be
 `name_0.ext` (delete earlier uploads between runs); `--full` screenshots can break the
 Navigation sidebar (scroll and take viewport shots).
 
-## 6. Tests: read CI, do not run them
+## 7. Tests: read CI, do not run them
 
 Do not run phpcs, phpstan, cspell or PHPUnit for a review: CI runs them on the MR. Read
 the results from `issue.txt` (step 1) and report them:
@@ -189,7 +225,7 @@ the results from `issue.txt` (step 1) and report them:
 browser if the change is visible, save `git diff > $F/suggested-fix.diff`, then revert it.
 Say in the report that CI has not run it.
 
-## 7. Screenshots and video
+## 8. Screenshots and video
 
 Save in `$F/screenshots/`, numbered, with state and width:
 `02-before-1440-long-name.png`, `04-after-390-long-name.png`.
@@ -207,7 +243,7 @@ Save in `$F/screenshots/`, numbered, with state and width:
 A change with nothing visible needs no screenshots: show before and after as command
 output in the report.
 
-## 8. Write it up
+## 9. Write it up
 
 ### `$F/test-report.md`, the full record
 
@@ -220,7 +256,8 @@ output in the report.
 - **Code review:** a table (severity, check, `path:line`, finding, suggestion).
 - **Steps** to repeat it; **measurements** before and after as tables; **other places
   checked**; **further checks** (keyboard, widths, no JS).
-- **Tests:** the CI result per job and per new or changed test, and the test-only job.
+- **Tests and documentation:** the test table and the documentation table from step 5.
+- **CI:** the result per job and per new or changed test, and the test-only job.
 - **Open points:** each with evidence and a suggestion (follow-up, small fix here, needs work).
 - **Site state:** which checkout the site runs, modules enabled, settings changed.
 
@@ -269,9 +306,9 @@ Technical debt: <adds, reduces or no change, and why, in one sentence>.
   in one labelled screenshot, and say which part is right and which is wrong.
 - Nits stay in the report. Recommend a status (RTBC, needs work), but leave it to the
   user: never "Setting to RTBC". Any blocking finding means needs work, and so does a
-  breaking change (step 4).
+  breaking change (step 4), or missing tests or documentation (step 5).
 
-## 9. Finish
+## 10. Finish
 
 `agent-browser close`. Leave the site on the review checkout so the user can look at it.
 Reply with the verdict, the findings that matter, the open points and the two file paths,
