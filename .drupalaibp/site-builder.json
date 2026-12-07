@@ -1,0 +1,109 @@
+{
+  "weight": 10,
+  "label": "Build a Drupal website",
+  "description": "Drupal CMS for starting a new website with a coding agent. A Drupal module knowledge MCP server (about 10,000 contrib modules), skills to design and theme the site from the Magoo component catalog and to write a DESIGN.md, the AI Best Practices skills, skills for PHPUnit, phpcs, phpstan and cspell, before/after test videos, and agent-browser. The web container gets Chromium, chromedriver, Xvfb and ffmpeg.",
+  "ddev_project_type": "drupal11",
+  "is_drupal": true,
+  "profile": "cms",
+  "agents": [
+    "claude"
+  ],
+  "composer_stability": "dev",
+  "ddev_addons": [
+    "Drupal-AI/ddev-drupal-agent-module-knowledge-mcp"
+  ],
+  "skills": [
+    {
+      "repo": "https://github.com/vercel-labs/agent-browser",
+      "skills": [
+        "agent-browser"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-skills",
+      "skills": [
+        "drupal-manual-video-testing"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-dev-setups",
+      "skills": [
+        "drupal-code-checks",
+        "drupal-video-before-after"
+      ]
+    },
+    {
+      "repo": "ivanboring/magoocomponentui",
+      "skills": [
+        "drupal-theme",
+        "drupal-theme-spec"
+      ]
+    },
+    {
+      "repo": "https://github.com/ibelick/skills",
+      "skills": [
+        "create-design-md"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-module-finder",
+      "skills": [
+        "drupal-module-finder"
+      ]
+    },
+    {
+      "repo": "https://github.com/vercel-labs/skills",
+      "skills": [
+        "find-skills"
+      ]
+    }
+  ],
+  "deny_commands": [
+    "git push",
+    "ssh"
+  ],
+  "agents_md": [
+    "Before writing custom code, look for a contrib module with the agent-module-docs MCP server (search_modules, get_module, read_doc), which knows about 10,000 Drupal contrib modules.",
+    "To design and theme the site, write a DESIGN.md with the create-design-md skill, then build the theme from the Magoo component catalog with the drupal-theme-spec and drupal-theme skills.",
+    "Run tests and code checks (PHPUnit including FunctionalJavascript, phpcs, phpstan, cspell) with the drupal-code-checks skill.",
+    "For before/after videos of a change, use the drupal-video-before-after skill. It builds on drupal-manual-video-testing and also works inside the web container, where the coding agent runs."
+  ],
+  "hooks": {
+    "before_ddev_start": [
+      {
+        "script": "./.dev-setup/dev-tooling.sh",
+        "weight": 0,
+        "where": "host"
+      }
+    ],
+    "restart_ddev_done": [
+      {
+        "script": "./.dev-setup/knowledge-mcp.sh",
+        "weight": 0,
+        "where": "web"
+      }
+    ],
+    "install_skills_done": [
+      {
+        "script": "./.dev-setup/herdr-skill.sh",
+        "weight": 0,
+        "where": "web"
+      }
+    ]
+  },
+  "append_welcome_text": [
+    "{BOLD}Website starter.{RESET} The Drupal module knowledge MCP server is at http://{PROJECT_NAME}.ddev.site:9130/mcp (set up in .mcp.json for Claude Code)."
+  ],
+  "questions": [
+    {
+      "env": "USES_HERDR",
+      "label": "Do you run your coding agents in Herdr (herdr.dev)? Yes adds its agent skill.",
+      "type": "single-select-options",
+      "select_options": [
+        "no",
+        "yes"
+      ],
+      "default": "no"
+    }
+  ]
+}

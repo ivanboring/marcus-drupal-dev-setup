@@ -1,0 +1,334 @@
+#!/usr/bin/env bash
+# vt: before/after test videos of a Drupal site in DDEV.
+#
+# Part of the drupal-video-before-after skill
+# (https://github.com/ivanboring/drupal-dev-setups), which builds on
+# drupal-manual-video-testing (https://github.com/ivanboring/drupal-skills).
+#
+# Runs in the DDEV web container. On the host, it runs itself there.
+#
+#   vt preflight                                  check the tools and set up the folders
+#   vt snapshot save|restore|list [label]         database snapshots (default label: start)
+#   vt side <label> [options]                     record one side (before, after, ...)
+#       --code CMD       shell command that puts the code in place (git checkout ...)
+#       --title TEXT     the badge in the corner (default: the label in capitals)
+#       --steps FILE     the steps file (default: <output>/steps.sh)
+#       --snapshot NAME  restore this snapshot first (default: start, when it exists)
+#       --no-snapshot    do not restore a snapshot
+#       --updb           run drush updatedb after --code
+#       --path PATH      where the one-time login lands (default: /)
+#   vt compose [first] [second]                   join two sides (default: before after)
+#   vt frame <label|file> <seconds>               save one frame as PNG, to check a video
+#   vt session start|stop                         only the display and browser
+#
+# Environment:
+#   VT_NAME      output folder name, required, e.g. ai-3586091
+#   VT_URL       site URL for the browser (default http://127.0.0.1)
+#   VT_RES       screen size when vt starts the display (default 1920x1080)
+#   VT_FPS       frames per second (default 25)
+#   VT_DISPLAY   X display (default :99; an existing display is reused)
+#   VT_CDP_PORT  Chromium remote debugging port (default 9222)
+set -euo pipefail
+ROOT=/var/www/html
+
+# On the host: hand the call to the web container. ddev exec joins its
+# arguments into one shell string, so the arguments and VT_* settings travel
+# in a file instead.
+if [[ "${IS_DDEV_PROJECT:-}" != "true" ]]; then
+  command -v ddev >/dev/null || { echo "vt: needs a DDEV project" >&2; exit 1; }
+  [[ -d .ddev ]] || { echo "vt: run it from the DDEV project root" >&2; exit 1; }
+  cp "${BASH_SOURCE[0]}" .ddev/.vt.sh
+  {
+    while IFS= read -r var; do printf 'export %s=%q\n' "$var" "${!var}"; done < <(compgen -e | grep '^VT_' || true)
+    printf 'set --'
+    printf ' %q' "$@"
+    printf '\n'
+  } > .ddev/.vt-call.sh
+  exec ddev exec bash "$ROOT/.ddev/.vt.sh" --call "$ROOT/.ddev/.vt-call.sh"
+fi
+if [[ "${1:-}" == "--call" ]]; then
+  # shellcheck disable=SC1090
+  source "$2"
+fi
+cd "$ROOT"
+
+die() { echo "vt: $*" >&2; exit 1; }
+
+NAME="${VT_NAME:-}"
+[[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "set VT_NAME to a folder name of letters, digits, '.', '_' or '-', e.g. export VT_NAME=ai-3586091"
+URL="${VT_URL:-http://127.0.0.1}"
+FPS="${VT_FPS:-25}"
+DISP="${VT_DISPLAY:-:99}"
+CDP="${VT_CDP_PORT:-9222}"
+FONT="${VT_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf}"
+SNAP="$ROOT/.ddev/video-testing-snapshots/$NAME"
+
+files_dir() {
+  drush php:eval 'echo \Drupal::service("file_system")->realpath("public://");' 2>/dev/null
+}
+FILES="$(files_dir)" || true
+[[ -n "$FILES" ]] || die "could not find the public files folder with drush (is the site installed?)"
+OUT="$FILES/video-testing/$NAME"
+
+ab() { agent-browser --cdp "$CDP" "$@"; }
+
+display_up() { xdpyinfo -display "$DISP" >/dev/null 2>&1; }
+display_res() { xdpyinfo -display "$DISP" | awk '/dimensions:/ {print $2; exit}'; }
+
+session_start() {
+  # Reuse a display that is already there (for example from the noVNC add-on).
+  if ! display_up; then
+    nohup Xvfb "$DISP" -screen 0 "${VT_RES:-1920x1080}x24" -ac -nolisten tcp >/tmp/vt-xvfb.log 2>&1 &
+    for _ in $(seq 1 30); do display_up && break; sleep 0.2; done
+    display_up || die "Xvfb did not start (see /tmp/vt-xvfb.log)"
+  fi
+  local res
+  res="$(display_res)"
+  # A fresh kiosk browser per side, so cookies and state do not carry over.
+  pkill -f -- '--user-data-dir=/tmp/vt-chrome' 2>/dev/null || true
+  sleep 0.5
+  rm -rf /tmp/vt-chrome
+  DISPLAY="$DISP" nohup chromium --no-sandbox --disable-dev-shm-usage --disable-gpu \
+    --kiosk --window-position=0,0 --window-size="${res/x/,}" --force-device-scale-factor=1 \
+    --remote-debugging-port="$CDP" --remote-allow-origins='*' --ignore-certificate-errors --test-type \
+    --no-first-run --no-default-browser-check --disable-infobars --disable-session-crashed-bubble \
+    --disable-features=Translate --user-data-dir=/tmp/vt-chrome about:blank >/tmp/vt-chromium.log 2>&1 &
+  for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:${CDP}/json/version" >/dev/null 2>&1 && break; sleep 0.2; done
+  curl -sf "http://127.0.0.1:${CDP}/json/version" >/dev/null 2>&1 || die "Chromium did not answer on port ${CDP} (see /tmp/vt-chromium.log)"
+}
+
+session_stop() {
+  pkill -f -- '--user-data-dir=/tmp/vt-chrome' 2>/dev/null || true
+}
+
+snapshot() {
+  local action="${1:-}" label="${2:-start}"
+  mkdir -p "$SNAP"
+  case "$action" in
+    save)
+      drush sql:dump --gzip --result-file="$SNAP/$label.sql" >/dev/null
+      echo "vt: saved snapshot '$label' ($SNAP/$label.sql.gz)"
+      ;;
+    restore)
+      [[ -f "$SNAP/$label.sql.gz" ]] || die "no snapshot '$label' (vt snapshot list)"
+      drush sql:drop -y >/dev/null
+      gunzip -c "$SNAP/$label.sql.gz" | drush sql:cli
+      drush cache:rebuild >/dev/null
+      echo "vt: restored snapshot '$label'"
+      ;;
+    list) ls -1 "$SNAP" 2>/dev/null | sed 's/\.sql\.gz$//' ;;
+    *) die "usage: vt snapshot save|restore|list [label]" ;;
+  esac
+}
+
+preflight() {
+  local missing=() tool
+  for tool in ffmpeg ffprobe Xvfb xdpyinfo chromium agent-browser drush jq curl; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+  done
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    cat >&2 <<EOF
+vt: the web container is missing: ${missing[*]}
+Add .ddev/web-build/Dockerfile.dev-tooling with:
+  RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \\
+      chromium chromium-driver ffmpeg xvfb x11-utils xauth fonts-dejavu-core fonts-noto-cjk
+  RUN npm install -g agent-browser
+then run 'ddev restart' on the host (it cannot be done from inside the container).
+EOF
+    exit 1
+  fi
+  echo "ok   ffmpeg, Xvfb, Chromium, agent-browser, drush in the web container"
+  [[ "$(drush status --field=bootstrap 2>/dev/null)" == *Successful* ]] || die "drush cannot bootstrap the site"
+  echo "ok   drush bootstraps the site"
+  drush uli --uri="$URL" --no-browser >/dev/null 2>&1 || die "drush uli gives no login link; ask the user how to log in"
+  echo "ok   login with drush uli"
+  [[ -f "$FONT" ]] || die "font $FONT is missing (install fonts-dejavu-core or set VT_FONT)"
+  mkdir -p "$OUT/sides" "$OUT/final" "$OUT/frames" "$SNAP"
+  echo "ok   output in $OUT"
+  session_start
+  ab open "$URL" >/dev/null
+  echo "ok   the browser opens $URL ($(ab get title 2>/dev/null || echo 'no title'))"
+  session_stop
+  [[ -f "$OUT/steps.sh" ]] || echo "next: write the steps in $OUT/steps.sh (see SKILL.md), then vt snapshot save start"
+}
+
+# Renders a side: a badge in the corner, each step's caption in a bar at the
+# bottom while it is current, and a short pause at the end.
+render_side() {
+  local label="$1" title="$2" raw="$OUT/sides/$1.raw.mp4" captions="$OUT/sides/$1.captions.tsv"
+  local out="$OUT/sides/$1.mp4" script="$OUT/sides/$1.filter.txt" duration color i=0
+  duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$raw")"
+  case "$label" in
+    before) color=0xb91c1c ;;
+    after) color=0x15803d ;;
+    *) color=0x1d4ed8 ;;
+  esac
+  printf '%s' "$title" > "$OUT/sides/$label.badge.txt"
+  local filter="[0:v]drawtext=fontfile=${FONT}:textfile=${OUT}/sides/${label}.badge.txt:fontcolor=white:fontsize=36:box=1:boxcolor=${color}@0.92:boxborderw=16:x=28:y=28"
+  local -a starts=() texts=()
+  while IFS=$'\t' read -r start text; do starts+=("$start"); texts+=("$text"); done < "$captions"
+  for i in "${!starts[@]}"; do
+    local end="${starts[$((i + 1))]:-$duration}" file="$OUT/sides/${label}.caption.$((i + 1)).txt"
+    printf '%s' "${texts[$i]}" > "$file"
+    filter+=",drawbox=x=0:y=ih*0.9:w=iw:h=ih*0.1:color=black@0.8:t=fill:enable='between(t,${starts[$i]},${end})'"
+    filter+=",drawtext=fontfile=${FONT}:textfile=${file}:fontcolor=white:fontsize=40:x=(w-text_w)/2:y=h*0.9+(h*0.1-text_h)/2:enable='between(t,${starts[$i]},${end})'"
+  done
+  filter+=",tpad=stop_mode=clone:stop_duration=1[v]"
+  printf '%s' "$filter" > "$script"
+  ffmpeg -y -v error -i "$raw" -filter_complex_script "$script" -map '[v]' \
+    -c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p -movflags +faststart "$out"
+  echo "vt: $out ($(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out" | cut -d. -f1) s, ${#starts[@]} steps)"
+}
+
+side() {
+  local label="${1:-}"
+  [[ "$label" =~ ^[A-Za-z0-9_-]+$ ]] || die "usage: vt side <label> [--code CMD] [--title TEXT] [--steps FILE] [--snapshot NAME|--no-snapshot] [--updb] [--path PATH]"
+  shift
+  local code="" title="" steps="$OUT/steps.sh" snap="start" use_snapshot=1 updb=0 path="/"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --code) code="$2"; shift 2 ;;
+      --title) title="$2"; shift 2 ;;
+      --steps) steps="$2"; shift 2 ;;
+      --snapshot) snap="$2"; shift 2 ;;
+      --no-snapshot) use_snapshot=0; shift ;;
+      --updb) updb=1; shift ;;
+      --path) path="$2"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ -f "$steps" ]] || die "write the steps first: $steps (see SKILL.md)"
+  title="${title:-${label^^}}"
+  mkdir -p "$OUT/sides"
+
+  if [[ $use_snapshot -eq 1 && -f "$SNAP/$snap.sql.gz" ]]; then
+    snapshot restore "$snap"
+  elif [[ $use_snapshot -eq 1 ]]; then
+    echo "vt: no snapshot '$snap', recording from the current state"
+  fi
+  if [[ -n "$code" ]]; then
+    echo "vt: $code"
+    bash -lc "$code"
+  fi
+  [[ $updb -eq 1 ]] && drush updatedb -y
+  drush cache:rebuild >/dev/null
+
+  session_start
+  local -a uli_args=(--uri="$URL" --no-browser)
+  [[ -n "${path#/}" ]] && uli_args+=("${path#/}")
+  ab open "$(drush uli "${uli_args[@]}")" >/dev/null
+  ab wait 1000 >/dev/null
+
+  local raw="$OUT/sides/$label.raw.mp4" captions="$OUT/sides/$label.captions.tsv" res pid t0 status
+  : > "$captions"
+  res="$(display_res)"
+  ffmpeg -y -v error -f x11grab -draw_mouse 0 -video_size "$res" -framerate "$FPS" -i "$DISP" \
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p "$raw" </dev/null >"$OUT/sides/$label.ffmpeg.log" 2>&1 &
+  pid=$!
+  t0="$(date +%s.%N)"
+  sleep 0.5
+
+  # The steps file uses these helpers.
+  step() { printf '%s\t%s\n' "$(awk -v now="$(date +%s.%N)" -v t0="$t0" 'BEGIN { printf "%.2f", now - t0 }')" "$*" >> "$captions"; }
+  go() { ab open "${URL}${1}" >/dev/null; }
+  hold() { sleep "${1:-1}"; }
+  set +e
+  (set -e; source "$steps")
+  status=$?
+  set -e
+  sleep 1
+  kill -INT "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  session_stop
+  [[ $status -eq 0 ]] || echo "vt: a step failed (exit $status); the video shows what happened up to there" >&2
+  render_side "$label" "$title"
+  return $status
+}
+
+# side_by_side_filter <first> <second>: an ffmpeg filter that puts the two sides
+# next to each other at half size. When both ran the same number of steps, each
+# step starts at the same moment on both sides: the side that got there first
+# holds its last frame until the other catches up.
+side_by_side_filter() {
+  local ca="$OUT/sides/$1.captions.tsv" cb="$OUT/sides/$2.captions.tsv" da db
+  local fit="scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2"
+  da="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/sides/$1.mp4")"
+  db="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/sides/$2.mp4")"
+  local -a sa=() sb=()
+  [[ -f "$ca" ]] && mapfile -t sa < <(cut -f1 "$ca")
+  [[ -f "$cb" ]] && mapfile -t sb < <(cut -f1 "$cb")
+  if [[ ${#sa[@]} -gt 0 && ${#sa[@]} -eq ${#sb[@]} ]]; then
+    awk -v fit="$fit" -v da="$da" -v db="$db" -v sa="${sa[*]}" -v sb="${sb[*]}" '
+      function side(input, label, n, t,   j, len) {
+        printf "[%d:v]split=%d", input, n + 1
+        for (j = 0; j <= n; j++) printf "[%s%d]", label, j
+        printf ";"
+        for (j = 0; j <= n; j++) {
+          len = t[j + 1] - t[j]
+          printf "[%s%d]trim=start=%.3f:end=%.3f,setpts=PTS-STARTPTS,%s,tpad=stop_mode=clone:stop_duration=%.3f[%s%dp];", label, j, t[j], t[j + 1], fit, seg[j] - len, label, j
+        }
+        for (j = 0; j <= n; j++) printf "[%s%dp]", label, j
+        printf "concat=n=%d:v=1:a=0[%s];", n + 1, label
+      }
+      BEGIN {
+        n = split(sa, A, " "); split(sb, B, " ")
+        ta[0] = 0; tb[0] = 0
+        for (i = 1; i <= n; i++) { ta[i] = A[i]; tb[i] = B[i] }
+        ta[n + 1] = da; tb[n + 1] = db
+        for (j = 0; j <= n; j++) { la = ta[j + 1] - ta[j]; lb = tb[j + 1] - tb[j]; seg[j] = (la > lb ? la : lb) }
+        side(0, "l", n, ta); side(1, "r", n, tb)
+        printf "[l][r]hstack=inputs=2[v]"
+      }'
+  else
+    awk -v fit="$fit" -v da="$da" -v db="$db" 'BEGIN {
+      l = (da > db ? da : db)
+      printf "[0:v]%s,tpad=stop_mode=clone:stop_duration=%.3f[l];[1:v]%s,tpad=stop_mode=clone:stop_duration=%.3f[r];[l][r]hstack=inputs=2[v]", fit, l - da, fit, l - db
+    }'
+  fi
+}
+
+compose() {
+  local first="${1:-before}" second="${2:-after}"
+  local a="$OUT/sides/$first.mp4" b="$OUT/sides/$second.mp4" script="$OUT/final/side-by-side.filter.txt"
+  [[ -f "$a" && -f "$b" ]] || die "record both sides first (vt side $first ..., vt side $second ...)"
+  mkdir -p "$OUT/final"
+  ffmpeg -y -v error -i "$a" -i "$b" -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map '[v]' \
+    -c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p -movflags +faststart "$OUT/final/${first}-${second}.mp4"
+  side_by_side_filter "$first" "$second" > "$script"
+  ffmpeg -y -v error -i "$a" -i "$b" -filter_complex_script "$script" -map '[v]' \
+    -c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p -movflags +faststart "$OUT/final/side-by-side.mp4"
+  [[ -f "$OUT/result.md" ]] || printf 'PASS or FAIL\n\nWhat the steps check and what the two videos show.\n' > "$OUT/result.md"
+  local web="${FILES#"$ROOT"/web}/video-testing/$NAME"
+  echo "vt: one after the other: $OUT/final/${first}-${second}.mp4"
+  echo "vt: side by side:        $OUT/final/side-by-side.mp4 (steps start together)"
+  echo "vt: in a browser:        ${DDEV_PRIMARY_URL:-$URL}${web}/final/side-by-side.mp4"
+}
+
+frame() {
+  local source="${1:-}" seconds="${2:-1}" file
+  [[ -n "$source" ]] || die "usage: vt frame <label|file> <seconds>"
+  if [[ -f "$source" ]]; then file="$source"; else file="$OUT/sides/$source.mp4"; fi
+  [[ -f "$file" ]] || die "no video $file"
+  mkdir -p "$OUT/frames"
+  local png="$OUT/frames/$(basename "$file" .mp4)-${seconds}s.png"
+  ffmpeg -y -v error -ss "$seconds" -i "$file" -frames:v 1 "$png"
+  echo "$png"
+}
+
+command="${1:-}"
+shift || true
+case "$command" in
+  preflight) preflight ;;
+  snapshot) snapshot "$@" ;;
+  side) side "$@" ;;
+  compose) compose "$@" ;;
+  frame) frame "$@" ;;
+  session)
+    case "${1:-}" in
+      start) session_start; echo "vt: browser on ${DISP}, drive it with: agent-browser --cdp ${CDP} <command>" ;;
+      stop) session_stop; echo "vt: browser stopped" ;;
+      *) die "usage: vt session start|stop" ;;
+    esac
+    ;;
+  *) sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 2 ;;
+esac

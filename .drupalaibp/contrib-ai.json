@@ -1,0 +1,189 @@
+{
+  "weight": 0,
+  "label": "Contribute to Drupal AI",
+  "description": "Drupal 11 (standard profile) for working on the AI module and its ecosystem. The AI module and the ecosystem modules you pick are git checkouts. AI providers are set up from the API keys you give, plus EchoAI for tests without costs. Skills for PHPUnit, phpcs, phpstan and cspell, for before/after test videos, and agent-browser. The web container gets Chromium, chromedriver, Xvfb and ffmpeg.",
+  "ddev_project_type": "drupal11",
+  "is_drupal": true,
+  "profile": "standard",
+  "agents": [
+    "claude"
+  ],
+  "composer_stability": "dev",
+  "composer_allow_plugins": [
+    "tbachert/spi",
+    "php-http/discovery"
+  ],
+  "install_modules": [
+    "key",
+    "ai",
+    "ai_api_explorer",
+    "dblog"
+  ],
+  "skills": [
+    {
+      "repo": "https://github.com/vercel-labs/agent-browser",
+      "skills": [
+        "agent-browser"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-skills",
+      "skills": [
+        "drupal-manual-video-testing"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-dev-setups",
+      "skills": [
+        "drupal-code-checks",
+        "drupal-video-before-after"
+      ]
+    },
+    {
+      "repo": "ivanboring/drupal-module-finder",
+      "skills": [
+        "drupal-module-finder"
+      ]
+    },
+    {
+      "repo": "https://github.com/vercel-labs/skills",
+      "skills": [
+        "find-skills"
+      ]
+    }
+  ],
+  "deny_commands": [
+    "git push",
+    "ssh"
+  ],
+  "agents_md": [
+    "This site is for contributing to the Drupal AI module and its ecosystem. The AI module is a git checkout in web/modules/contrib/ai, and the ecosystem modules chosen at install are git checkouts too (.dev-setup/checkouts.txt lists them). Work inside those checkouts' git repositories. Add a drupal.org issue fork as a remote: git@git.drupal.org:issue/<project>-<issue>.git. Never push; the developer pushes.",
+    "AI providers read their API keys from .ddev/.env through Key entities. Never print, log or commit a key. EchoAI (the ai_test module) answers with its input and costs nothing: prefer it for tests that do not need a real model.",
+    "Run tests and code checks (PHPUnit including FunctionalJavascript, phpcs, phpstan, cspell) with the drupal-code-checks skill. Prove a fix with a test that fails without it.",
+    "For before/after videos of a change, use the drupal-video-before-after skill. It builds on drupal-manual-video-testing and also works inside the web container, where the coding agent runs."
+  ],
+  "questions": [
+    {
+      "env": "AI_BRANCH",
+      "label": "AI module branch to check out (1.x is the latest 1.x development)",
+      "type": "text",
+      "default": "1.x"
+    },
+    {
+      "env": "AI_ECOSYSTEM_MODULES",
+      "label": "AI ecosystem modules to check out with git (each on its default branch)",
+      "type": "multi-select-options",
+      "select_options": [
+        "ai_agents",
+        "ai_provider_openai",
+        "ai_provider_anthropic",
+        "gemini_provider",
+        "ai_provider_ollama",
+        "ai_provider_amazeeio",
+        "ai_provider_mistral",
+        "ai_image_alt_text",
+        "ai_translate",
+        "ai_ckeditor",
+        "ai_content_suggestions",
+        "ai_validations",
+        "ai_integration_eca",
+        "ai_dashboard",
+        "ai_context",
+        "ai_seo",
+        "field_widget_actions",
+        "ai_image_crop",
+        "ai_vdb_provider_sqlite",
+        "ai_vdb_provider_postgres",
+        "ai_vdb_provider_milvus",
+        "tool",
+        "tool_belt",
+        "mcp_server",
+        "canvas"
+      ],
+      "default": "ai_agents"
+    },
+    {
+      "env": "AI_DEFAULT_PROVIDER",
+      "label": "Default AI provider (its default models are used for every operation type it offers)",
+      "type": "single-select-options",
+      "select_options": [
+        "openai",
+        "anthropic",
+        "gemini",
+        "ollama",
+        "echoai"
+      ],
+      "default": "openai"
+    },
+    {
+      "env": "OPENAI_API_KEY",
+      "label": "OpenAI API key (leave empty to skip OpenAI)",
+      "type": "password"
+    },
+    {
+      "env": "ANTHROPIC_API_KEY",
+      "label": "Anthropic API key (leave empty to skip Anthropic)",
+      "type": "password"
+    },
+    {
+      "env": "GEMINI_API_KEY",
+      "label": "Gemini API key (leave empty to skip Gemini)",
+      "type": "password"
+    },
+    {
+      "env": "OLLAMA_URL",
+      "label": "Ollama URL (leave empty to skip; Ollama on your computer is http://host.docker.internal:11434)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "env": "USES_HERDR",
+      "label": "Do you run your coding agents in Herdr (herdr.dev)? Yes adds its agent skill.",
+      "type": "single-select-options",
+      "select_options": [
+        "no",
+        "yes"
+      ],
+      "default": "no"
+    }
+  ],
+  "hooks": {
+    "before_ddev_start": [
+      {
+        "script": "./.dev-setup/dev-tooling.sh",
+        "weight": 0,
+        "where": "host"
+      }
+    ],
+    "before_provision_from_config": [
+      {
+        "script": "./.dev-setup/contrib-ai-checkout.sh",
+        "weight": 0,
+        "where": "web"
+      }
+    ],
+    "provision_from_config_done": [
+      {
+        "script": "./.dev-setup/contrib-ai-modules.sh",
+        "weight": 0,
+        "where": "web"
+      },
+      {
+        "script": "./.dev-setup/contrib-ai-providers.sh",
+        "weight": 10,
+        "where": "web"
+      }
+    ],
+    "install_skills_done": [
+      {
+        "script": "./.dev-setup/herdr-skill.sh",
+        "weight": 0,
+        "where": "web"
+      }
+    ]
+  },
+  "append_welcome_text": [
+    "{BOLD}AI contribution site.{RESET} The AI module is a git checkout in web/modules/contrib/ai ({AI_BRANCH}); .dev-setup/checkouts.txt lists the ecosystem checkouts.",
+    "Changed an API key in .ddev/.env? Run `ddev restart`, then `ddev exec bash .dev-setup/contrib-ai-providers.sh`."
+  ]
+}
