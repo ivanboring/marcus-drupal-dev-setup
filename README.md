@@ -73,7 +73,7 @@ Drupal 11 with the standard profile, and these questions:
   https://www.drupal.org/project/ai/issues/3586763" or "work on issue 3586091". The
   **drupal-issue** skill reads the issue and MR, puts the code in its own checkout, tests
   it on the target branch and with the MR (tests that must fail without the fix, browser
-  checks, screenshots, before/after video), checks for breaking changes (a breaking MR is
+  checks, screenshots, before/after video), goes through 18 review checks and asks whether it adds technical debt, reads CI instead of rerunning tests, checks for breaking changes (a breaking MR is
   never recommended as RTBC; `bc-check.sh` lists the candidates), and writes a report and a short comment to
   `suggestions/<project>/<issue>-<slug>/`. For issue work it writes the fix and a test on
   a local branch, plus a draft MR description, and pushes to the issue fork only when you

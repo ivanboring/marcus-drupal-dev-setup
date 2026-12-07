@@ -49,35 +49,43 @@ write `issue-comment-followup.md` with one line per earlier point: fixed or not.
 Read each changed file whole, in the review checkout, not just the hunks:
 `git -C worktrees/P/<issue>-mr<mr> diff origin/<target>...HEAD`. `grep -rn` every other
 caller of a changed function, class, selector, service, hook or config key: those callers
-are where regressions hide, and they go on your test list.
+are where regressions hide, and they go on your manual test list.
 
-Look for, roughly in this order:
-- **The cause:** does it fix the cause in the issue, not a symptom? Compare with the
-  proposed resolution.
-- **Correctness:** empty, null, very long and non-ASCII input; missing config; error paths;
-  every caller, not just the one in the issue.
-- **Security:** user or provider input in `Markup::create()`, `#markup` or inline HTML
-  without escaping; access checks on routes, controllers and forms; file access and
-  ownership; entity queries without `accessCheck()`; keys or prompts in logs.
-- **Breaking changes:** checked separately in step 4; they decide the verdict.
-- **Drupal patterns:** dependency injection (`\Drupal::` is fine in static and procedural
-  code); cacheability metadata; translatable strings; config schema for new config; an
-  update hook when stored config or schema changes; JS libraries that declare
-  `core/drupal`/`core/once` and behaviours that use `once()`.
-- **CSS and JS:** the selector's scope (grep the class), RTL, the module's tokens and
-  classes rather than new hard-coded values.
-- **Tests:** they cover the bug, not just the happy path; FJS tests carry `@group <issue>`
-  (docblock and `#[Group('<issue>')]`).
-- **Docs:** changed behaviour, config or APIs are documented.
+First: **does it fix the cause in the issue, not a symptom?** Compare with the proposed
+resolution. Then go through every check below. Each one gets a line in the report's check
+table: **OK**, **finding** (with the finding's row) or **not relevant** (say why).
 
-Leave formatting, types and spelling to CI (phpcs, phpstan, cspell); run
-`checks.sh all web/modules/contrib/P` only when the pipeline failed or is old.
+| Check | Question |
+|---|---|
+| Backwards compatibility | Does it break existing functionality, APIs or integrations? (step 4 decides this) |
+| Consistency | Does it follow established patterns in the existing codebase? Compare with the nearest similar code in the module. |
+| Drupal standards | Does it follow Drupal's coding standards and best practices (dependency injection, cacheability metadata, translatable strings, config schema, render arrays, `once()` in behaviours)? Leave what phpcs, phpstan and cspell catch to CI. |
+| Architecture | Is the functionality in the right place (module, service, plugin, event subscriber, form) and at the right abstraction level? |
+| Reusability | Could existing functionality (in the module, its dependencies or core) be reused instead of new code? Name it. |
+| Extensibility | Can other modules extend or alter it where that makes sense (events, hooks, plugins, services, alter hooks)? |
+| Simplicity | Is the solution more complex than the problem needs? |
+| Maintainability | Is the code easy to understand and change later? |
+| Naming | Are classes, methods, variables and config keys named consistently with the module and clearly? |
+| Scope | Does it solve the problem in the issue without unrelated changes? Unrelated changes belong in their own issue. |
+| Security | User or provider input in `Markup::create()`, `#markup` or inline HTML without escaping; access checks on routes, controllers and forms; file access; entity queries without `accessCheck()`; keys or prompts in logs. |
+| Performance | Unnecessary processing, database queries, cache misses or AI calls (an AI call costs money and time: count them). |
+| Error handling | Are failures and edge cases handled: empty, null, very long and non-ASCII input, missing config, a provider that is down or returns an error? |
+| Dependencies | New dependencies (Composer, modules, libraries) or tight coupling to a class that should be an interface or a service? |
+| Test coverage | Is the new or changed behaviour tested, including the bug case and not just the happy path? Judge by reading; CI runs them (step 6). |
+| Documentation | Are comments, docblocks, README, help text and `*.api.php` accurate for the new behaviour? |
+| Upgrade path | Do existing installations keep working: update hooks for stored config or schema, defaults for new settings, existing content? |
+| Provider agnosticism | Does it assume a specific AI provider or model (model names, provider ids, response shapes, features only some providers have)? It should work through the AI module's abstractions. |
 
-**Check each finding before you write it down:** reproduce it in the browser, with
-`drush php:script`, or with a quick test. What you could not confirm goes in as a question.
-For each finding: severity (**blocking**: bug, security, BC break, data loss; **should fix**;
-**nit**, keep these few), `path:line`, what is wrong with a concrete failing case, and a
-suggested fix.
+**Overall: does this change add technical debt or reduce it?** One or two sentences with the
+reason, in the report and in the comment.
+
+Do not run phpcs, phpstan, cspell or the tests: CI does that (step 6).
+
+**Check each finding before you write it down:** reproduce it in the browser or with
+`drush php:script`. What you could not confirm goes in as a question.
+For each finding: severity (**blocking**: bug, security, breaking change, data loss;
+**should fix**; **nit**, keep these few), the check it belongs to, `path:line`, what is
+wrong with a concrete failing case, and a suggested fix.
 
 ## 4. Breaking changes (this decides the verdict)
 
@@ -166,24 +174,20 @@ non-ASCII characters; wrap each `eval` in `(() => { … })()` (variables leak be
 `name_0.ext` (delete earlier uploads between runs); `--full` screenshots can break the
 Navigation sidebar (scroll and take viewport shots).
 
-## 6. Check the tests
+## 6. Tests: read CI, do not run them
 
-What CI cannot show is whether a test **fails without the fix**. For each new or changed test:
-1. `$I/issue use main`, copy only the test file from `worktrees/P/<issue>-mr<mr>/` into
-   `worktrees/P/main/` at the same path, run it: expect **fail**.
-2. Remove it again (`git -C worktrees/P/main checkout -- <file>`, or delete a new file), so
-   main stays clean.
-3. `$I/issue use <issue>-mr<mr>`, run it: expect **pass**.
+Do not run phpcs, phpstan, cspell or PHPUnit for a review: CI runs them on the MR. Read
+the results from `issue.txt` (step 1) and report them:
+- **Pipeline failed:** name the failing job and the first error; that is needs work.
+- **A new or changed test is `NOT RUN`** (for example a FunctionalJavascript test without
+  `@group <issue>` on an issue branch): say so and ask for the tag.
+- **Does a new test fail without the fix?** CI's manual "test-only changes" job shows this.
+  If it ran and failed as expected: good. If it did not run: ask the author to run it.
+- **No pipeline yet, or it is older than the head commit:** say so; do not run it yourself.
 
-Run them with the drupal-code-checks skill: `checks.sh phpunit <test file>` (Unit, Kernel,
-Functional) or `checks.sh fjs <test file>` (FunctionalJavascript). Always run the FJS tests
-the MR touches when CI did not; also run the target's version of a changed test on main, so
-a failure on the MR comes from the MR and not the setup. To see a value an assertion
-compared, add a temporary `fwrite(STDERR, …)`, run, then `git checkout --` the file. Run the
-MR's tests and those of the code it touches, not whole suites.
-
-**A suggested fix:** try it in the review checkout (uncommitted), run the MR's tests, save
-`git diff > $F/suggested-fix.diff`, then revert it. Say in the report how you tried it.
+**A suggested fix:** write it in the review checkout (uncommitted), check it by hand in the
+browser if the change is visible, save `git diff > $F/suggested-fix.diff`, then revert it.
+Say in the report that CI has not run it.
 
 ## 7. Screenshots and video
 
@@ -211,29 +215,43 @@ output in the report.
   conflicted"), theme, browser, widths.
 - **Result:** a one-line verdict, then `Breaking change: no | yes | unclear` with each break
   and the non-breaking way, then a table of acceptance criteria against evidence.
-- **Code review:** a table (severity, `path:line`, finding, suggestion), then one line on
-  what you checked and found fine.
+- **Checks:** the table of the 18 checks from step 3 (OK, finding or not relevant), and the
+  technical debt answer.
+- **Code review:** a table (severity, check, `path:line`, finding, suggestion).
 - **Steps** to repeat it; **measurements** before and after as tables; **other places
   checked**; **further checks** (keyboard, widths, no JS).
-- **Tests:** the CI result, and whether each test fails without the fix.
+- **Tests:** the CI result per job and per new or changed test, and the test-only job.
 - **Open points:** each with evidence and a suggestion (follow-up, small fix here, needs work).
 - **Site state:** which checkout the site runs, modules enabled, settings changed.
 
 ### `$F/issue-comment.md`, what the user posts
 
 Short: **under 200 words, at most three images.** List what it must say (the verdict, the
-findings, one image each) and drop the rest. One sentence per bullet. Write every paragraph
-and list item on one line (GitLab keeps hard line breaks). Exact strings, markup and HTML
-entities go in backticks. Write it in the user's voice: the user posts it after checking it.
+findings, one image each) and drop the rest. Write every paragraph and list item on one
+line (GitLab keeps hard line breaks). Exact strings, markup and HTML entities go in
+backticks. Write it in the user's voice: the user posts it after checking it.
+
+**Simple technical English.** Many readers are not native speakers and some use
+translation tools:
+- short sentences, one point each; common words ("use", not "leverage"; "check", not
+  "validate the correctness of");
+- no idioms, jokes or figures of speech; no filler ("just", "simply", "basically");
+- name the exact class, method, file or setting, and say what happens and why: "`foo()`
+  returns NULL when the provider has no models, so the form shows an empty list";
+- say what to change, not only what is wrong;
+- the same word for the same thing every time.
+Use the same style in `test-report.md`.
 
 ```markdown
 I had AI test !<mr> on current <target> in <theme> and <browser>, at <widths>.
 
 ![Before and after at 1440 px](screenshots/00-compare-1440.png)
 
-It works as described: <what the evidence shows, in one or two sentences>. <One sentence on the tests.>
+It works as described: <what the evidence shows, in one or two sentences>. <One sentence on CI: pipeline, new tests, the test-only job.>
 
 Code: <"Looks good." or each blocking or should-fix finding, one sentence each, with `path:line`>.
+
+Technical debt: <adds, reduces or no change, and why, in one sentence>.
 
 <Only when breaking or unclear: "This is a breaking change: <what breaks, for whom>. <The non-breaking way, for example a deprecated BC layer>.">
 

@@ -48,7 +48,7 @@ agent-browser eval "$(cat $I/overflow.js)"  # what makes a page scroll sideways
 
 The default project is `ai`. `web/modules/contrib/<project>` is a symlink to the checkout
 the site runs; edit files in `worktrees/<project>/<name>/`. Other skills you use here:
-**drupal-code-checks** (phpcs, phpstan, cspell, phpunit, fjs as CI runs them),
+**drupal-code-checks** (phpcs, phpstan, cspell, phpunit, fjs as CI runs them; for issue work only: reviews read CI),
 **drupal-video-before-after** (`vt`), **agent-browser**.
 
 **Browser.** In the web container: `agent-browser open "$(drush uli --uri=http://127.0.0.1 --no-browser)"`.
@@ -72,18 +72,22 @@ the same every time. Use a real provider only when the issue is about one.
    target branch), follow the steps. If it does not reproduce, report that.
 3. **Switch to the MR** with `$I/issue review <issue> <mr> --project <p>`. It merges the MR
    onto the current target; on a conflict it uses the MR head and says so: note it.
-4. **Code review** the diff in context (checklist in references/review.md). Verify each
-   finding before you write it down.
+4. **Code review** the diff in context with the 18 checks in references/review.md
+   (backwards compatibility, consistency, Drupal standards, architecture, reusability,
+   extensibility, simplicity, maintainability, naming, scope, security, performance, error
+   handling, dependencies, test coverage, documentation, upgrade path, provider
+   agnosticism), and answer: does it add technical debt or reduce it? Verify each finding
+   before you write it down.
    **Breaking change?** Run `$I/bc-check.sh <checkout> origin/<target>`, check each
    candidate and the behaviour, and decide `no`, `yes` or `unclear` (references/review.md
    step 4). Breaking changes are not allowed: `yes` or `unclear` means needs work, never
    RTBC (only exception: a new major branch with no stable release yet).
 5. **Test before and after** with the same data, viewport and steps. Measure, don't eyeball.
    Screenshots in `screenshots/`, looked at with Read before you use them.
-6. **Prove the tests catch the bug:** each new or changed test fails on main and passes on
-   the MR checkout.
-7. **Write** `test-report.md` and `issue-comment.md` (under 200 words), see
-   references/review.md. A video (`vt`) when the change is something you see or do.
+6. **Read CI, do not run checks or tests:** the pipeline, each new or changed test
+   (`NOT RUN`?), and the test-only job. CI runs phpcs, phpstan, cspell and PHPUnit.
+7. **Write** `test-report.md` and `issue-comment.md` (under 200 words, simple technical
+   English: short sentences, common words, exact names), see references/review.md. A video (`vt`) when the change is something you see or do.
 8. **Finish:** `agent-browser close`, leave the site on the MR checkout, and end your reply
    with the summary line.
 
