@@ -16,16 +16,19 @@ macOS or Linux (WSL2 on Windows). The installer sets up Docker and DDEV when the
 missing, then asks which setup you want:
 
 ```bash
-bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git
 ```
 
 Pick one directly, or run without questions (`--yolo` takes every default):
 
 ```bash
-bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev
-bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site --yolo
-bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config contrib-ai --name ai-dev
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config site-builder --name my-site --yolo
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config orchestrator --name orchestrator
 ```
+
+The `git@github.com:` address needs an SSH key in your GitHub account. Without one, use
+`https://github.com/ivanboring/marcus-drupal-dev-setup` instead.
 
 For the two Drupal setups, `cd` into the project and run `ddev claude`. The site is at
 `https://<name>.ddev.site` (admin / admin).

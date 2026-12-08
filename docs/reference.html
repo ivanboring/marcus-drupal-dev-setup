@@ -127,7 +127,7 @@ vt frame &lt;label|file&gt; &lt;seconds&gt;   # one frame as PNG, to check a vid
 <h2 id="troubleshooting">Troubleshooting</h2>
 <table>
   <tr><th>Problem</th><th>Fix</th></tr>
-  <tr><td>The installer asks you to log in to GitHub</td><td>The repository URL is wrong or private. Use <code>https://github.com/ivanboring/marcus-drupal-dev-setup</code>.</td></tr>
+  <tr><td>The installer asks you to log in to GitHub, or says <code>Permission denied (publickey)</code></td><td>The <code>git@github.com:</code> address needs an SSH key in your GitHub account. Add one, or use <code>https://github.com/ivanboring/marcus-drupal-dev-setup</code> instead.</td></tr>
   <tr><td>DDEV asks for <code>sudo</code> for <code>&lt;name&gt;.ddev.site</code></td><td>The name does not resolve. Add it to <code>/etc/hosts</code>, or run with <code>DDEV_NONINTERACTIVE=true</code>.</td></tr>
   <tr><td>Pushes from the agent fail with 401</td><td>No GitLab token, or it expired. See <a href="gitlab.html#token">The token</a>.</td></tr>
   <tr><td>glab or git reads fail with 401</td><td>The token is wrong or expired: GitLab rejects every request with a bad token. Fix or empty the token file and <code>ddev restart</code>.</td></tr>

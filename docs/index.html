@@ -43,12 +43,13 @@
 
 <h2 id="install">Install</h2>
 <p>You need macOS or Linux (WSL2 on Windows). The installer sets up Docker and DDEV when they are missing, then asks which setup you want:</p>
-<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup</code></pre>
+<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git</code></pre>
 <p>To pick a setup and a name directly:</p>
-<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev
-bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site
-bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator</code></pre>
+<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config contrib-ai --name ai-dev
+bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config site-builder --name my-site
+bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) git@github.com:ivanboring/marcus-drupal-dev-setup.git --config orchestrator --name orchestrator</code></pre>
 <p><code>--yolo</code> takes the default answer for every question.</p>
+<p>The <code>git@github.com:</code> address needs an SSH key in your GitHub account. Without one, use <code>https://github.com/ivanboring/marcus-drupal-dev-setup</code> instead.</p>
 
 <h2 id="first-steps">After the install</h2>
 <p>For the two Drupal setups:</p>
