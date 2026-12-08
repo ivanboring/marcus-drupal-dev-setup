@@ -174,8 +174,11 @@ the issue may be fixed already, or the steps are wrong.
   it for both runs. Use inputs that hit the edges (long text with and without spaces,
   other file types, very short values). Or snapshot the database:
   `vt snapshot save start` / `vt snapshot restore start`.
-- **Viewport and theme:** the same in both runs.
-- **Claro's sidebar** collapses at narrow widths and stays collapsed when you widen again,
+- **Viewport and theme:** the same in both runs. Admin pages use **default_admin**, the
+  admin theme for AI module screenshots. If `drush config:get system.theme admin` says
+  otherwise, run `drush theme:enable default_admin && drush config:set -y system.theme admin
+  default_admin` first, and say so in the report.
+- **The admin sidebar** collapses at narrow widths and stays collapsed when you widen again,
   which changes the content width. Before each wide screenshot run
   `agent-browser snapshot -i | grep -i sidebar` and click "Expand sidebar" if it is there.
 

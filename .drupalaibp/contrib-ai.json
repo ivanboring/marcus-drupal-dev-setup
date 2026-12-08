@@ -66,7 +66,8 @@
     "AI providers read their API keys from .ddev/.env through Key entities. Never print, log or commit a key. The GitLab token is not in this container. EchoAI (the ai_test module) answers with its input and costs nothing: prefer it for tests that do not need a real model.",
     "Run tests and code checks (PHPUnit including FunctionalJavascript, phpcs, phpstan, cspell) with the drupal-code-checks skill. Prove a fix with a test that fails without it.",
     "For before/after videos of a change, use the drupal-video-before-after skill (for example --code \"issue use main\" and --code \"issue use <issue>-mr<iid>\").",
-    "The agent-module-docs MCP server (Drupal module knowledge) answers questions about contrib modules, their APIs and documentation. Use it before guessing how a module works. For a drupal.org project page, use the drupal-project-description skill."
+    "The agent-module-docs MCP server (Drupal module knowledge) answers questions about contrib modules, their APIs and documentation. Use it before guessing how a module works. For a drupal.org project page, use the drupal-project-description skill.",
+    "The admin theme is default_admin: take every screenshot and video of admin pages with it, and do not switch admin themes."
   ],
   "questions": [
     {

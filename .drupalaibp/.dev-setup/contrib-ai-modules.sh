@@ -3,6 +3,9 @@
 # that cannot be enabled (for example one that needs other setup first) is
 # reported and skipped, so the rest of the build continues.
 #
+# Also makes core's default_admin the admin theme: screenshots for the AI
+# module are taken with it.
+#
 # Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -uo pipefail
 cd /var/www/html
@@ -17,4 +20,10 @@ for module in "${modules[@]}"; do
     echo "contrib-ai: could not enable ${module}; it is checked out, enable it by hand when its requirements are met."
   fi
 done
+if drush theme:enable default_admin >/dev/null 2>&1 \
+  && drush config:set -y system.theme admin default_admin >/dev/null 2>&1; then
+  echo "contrib-ai: admin theme set to default_admin"
+else
+  echo "contrib-ai: could not set the admin theme to default_admin (needs Drupal 11.3 or later)."
+fi
 drush cache:rebuild >/dev/null
