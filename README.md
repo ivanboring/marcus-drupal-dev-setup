@@ -16,15 +16,15 @@ macOS or Linux (WSL2 on Windows). The installer sets up Docker and DDEV when the
 missing, then asks which setup you want:
 
 ```bash
-bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup
 ```
 
 Pick one directly, or run without questions (`--yolo` takes every default):
 
 ```bash
-bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev
-bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site --yolo
-bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config contrib-ai --name ai-dev
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config site-builder --name my-site --yolo
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
 ```
 
 For the two Drupal setups, `cd` into the project and run `ddev claude`. The site is at
@@ -135,6 +135,16 @@ A folder with an orchestrator agent that runs **on your computer**, in
 computer (the installer checks and tells you what is missing), and the `coder` CLI for
 Coder workspaces.
 
+> **Advanced use; most people don't need it.**
+> - **It can be a security risk.** The site agents are sandboxed in their containers. The
+>   orchestrator is not: it runs on your computer with access to your files, keys, tokens and
+>   every Herdr pane, and it reads what the site agents write (which comes from issues and
+>   code on the internet). A prompt injection can travel through a site agent to it. Run it in
+>   Claude Code's normal permission mode (not auto mode) and read every command it asks to run.
+> - **It only pays off at scale.** You can run 4 to 6 agents yourself, one pane each, with no
+>   extra layer. The orchestrator adds an agent, token use and a step between you and the work.
+>   Use it when you run many sites or Coder workspaces at once and have the resources for them.
+
 ```bash
 herdr                 # then, in its pane:
 cd orchestrator && claude
@@ -180,7 +190,7 @@ The scripts end up in the project's `.dev-setup/` folder, so you can run them ag
 Point the installer at a checkout of this repository instead of GitHub:
 
 ```bash
-bash <(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) /path/to/marcus-drupal-dev-setup --config contrib-ai
+bash <(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) /path/to/marcus-drupal-dev-setup --config contrib-ai
 ```
 
 The skills still come from GitHub (`ivanboring/marcus-drupal-dev-setup`). To try changed

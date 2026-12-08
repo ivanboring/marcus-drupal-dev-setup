@@ -121,7 +121,7 @@ vt frame &lt;label|file&gt; &lt;seconds&gt;   # one frame as PNG, to check a vid
 
 <h2 id="local">Try a change locally</h2>
 <p>Point the installer at a local checkout of the repository:</p>
-<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) /path/to/marcus-drupal-dev-setup --config contrib-ai</code></pre>
+<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) /path/to/marcus-drupal-dev-setup --config contrib-ai</code></pre>
 <p>The skills still come from GitHub. To test changed skills, copy them into a project's <code>.agents/skills/</code>, or make a copy of the configs whose skill entries point at a local folder (<code>"repo": "./.test-skills"</code> plus <code>"copy_paths": ["./.test-skills"]</code>).</p>
 
 <h2 id="troubleshooting">Troubleshooting</h2>

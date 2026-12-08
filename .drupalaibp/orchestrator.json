@@ -1,7 +1,7 @@
 {
   "weight": 20,
   "label": "Orchestrate agents across sites",
-  "description": "A folder on your computer for an orchestrator agent: it runs on the host in Herdr and starts, prompts, reads and waits for the coding agents in your DDEV sites (and Coder workspaces). Give it work such as \"review issue 3586091 MR !371 in my AI site\". Needs Herdr and Claude Code on the host.",
+  "description": "A folder on your computer for an orchestrator agent: it runs on the host in Herdr and starts, prompts, reads and waits for the coding agents in your DDEV sites (and Coder workspaces). Give it work such as \"review issue 3586091 MR !371 in my AI site\". Needs Herdr and Claude Code on the host. Advanced: it runs outside the DDEV sandbox (a possible security risk), and it only pays off when you run more agents than the 4 to 6 you can handle yourself.",
   "ddev_project_type": "php",
   "is_drupal": false,
   "agents": [],

@@ -23,6 +23,14 @@
 <h1>Orchestrate agents across sites</h1>
 <p class="lead">One agent on your computer that starts, prompts and reads the coding agents in your DDEV sites and Coder workspaces. It uses <a href="https://herdr.dev">Herdr</a>, a terminal multiplexer for coding agents.</p>
 
+<div class="warn">
+<p><b>This is for advanced use. Most people don't need it.</b></p>
+<ul>
+  <li><b>It can be a security risk.</b> The site agents run sandboxed in their DDEV containers. The orchestrator does not: it runs on your computer, with your user's access to your files, SSH keys, tokens and every Herdr pane. It also reads what the site agents write, and they read issues, comments and code from the internet. So a prompt injection in an issue can travel through a site agent to an agent that is not sandboxed. Run the orchestrator in Claude Code's normal permission mode (not auto mode or <code>--dangerously-skip-permissions</code>), and read every command it asks to run.</li>
+  <li><b>It only pays off at scale.</b> You can run 4 to 6 agents yourself, one Herdr pane or terminal each, with no extra layer. The orchestrator adds its own agent, its own token use and one more step between you and the work. It makes sense when you run many sites or Coder workspaces at once and have the memory, CPU and budget for them.</li>
+</ul>
+</div>
+
 <h2 id="needs">What you need on your computer</h2>
 <ul>
   <li><b>Herdr</b>: <code>curl -fsSL https://herdr.dev/install.sh | sh</code> (or <code>brew install herdr</code>).</li>
@@ -33,7 +41,7 @@
 <p>The installer checks these and tells you what is missing. It installs nothing on your computer.</p>
 
 <h2 id="start">Starting the orchestrator</h2>
-<pre><code>bash &lt;(curl -fsSL https://aibp.drupalstarforge.ai/install.sh) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
+<pre><code>bash &lt;(curl -fsSL https://git.drupalcode.org/project/one_line_installer/-/raw/2.0.x/drupalaibp) https://github.com/ivanboring/marcus-drupal-dev-setup --config orchestrator --name orchestrator
 
 herdr                        # then, in its pane:
 cd orchestrator
