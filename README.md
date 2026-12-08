@@ -83,8 +83,10 @@ Drupal 11 with the standard profile, and these questions:
   It reads CI for tests and code checks instead of running them. It writes a report and a
   short comment in simple technical English to `suggestions/<project>/<issue>-<slug>/`.
   For issue work it writes the fix with tests and documentation on a local branch, plus a
-  draft MR description, and pushes to the issue fork only when you ask. Comments and MRs
-  stay yours to post.
+  draft MR description, and pushes to the issue fork only when you ask. "Draft an issue
+  about ..." checks for duplicates, reproduces, finds the cause and writes
+  `suggestions/<project>/new-<slug>/issue.md` in drupal.org's template. Comments, MRs and
+  new issues stay yours to post (or the orchestrator's, for new issues).
 - **One checkout per issue.** The AI module and each chosen ecosystem module are git clones
   in `worktrees/<project>/main`; each issue gets another clone in
   `worktrees/<project>/<issue>` (or `<issue>-mr<iid>` for a review).
@@ -164,10 +166,25 @@ in my ai-dev site". Its **drupal-orchestrator** skill (`orc`):
 | `orc issue <site> review <issue> <mr>` / `work <issue>` / `test <issue>` | hands a contrib-ai site's agent a drupal.org issue |
 | `orc stop <site>` | `ddev stop` when none of its agents is working |
 
+| `orc draft <site> "<what>"`, `orc drafts`, `orc show-draft`, `orc create-issue <site> <draft>` | a site's agent drafts a new drupal.org issue; the orchestrator checks it and posts it |
+
+**Locked down, no access to code.** The orchestrator folder's `.claude/settings.json` uses
+Claude Code's `dontAsk` mode with one allowed command, `orc`: every other command, any read
+or write outside the folder and every edit is refused (tested). `orc` only talks to agents
+it started, and a site's pane closes when its Claude exits. The site agents do all research
+and code work in their containers.
+
+**Creating issues.** A contrib-ai site's agent drafts the issue (draft mode of drupal-issue:
+duplicate search, reproduction, cause, `suggestions/<project>/new-<slug>/issue.md`).
+`orc create-issue` posts it with a separate token (installer question; stored in
+`~/.config/marcus-drupal-dev-setup/<name>/issue-token`, which only `orc` reads). It needs an
+AI disclosure section, never posts a draft twice and creates at most 5 issues a day.
+drupal.org blocks API uploads, so you attach screenshots by hand.
+
 Herdr follows the agents' state (working, blocked, done) from their screens; `orc` starts
-them as `HERDR_AGENT=claude ddev claude`, so Herdr knows the container process is Claude.
-The orchestrator never answers an agent's permission prompt: it tells you. Coder workspaces
-run the same way over `coder ssh`. The orchestrator also gets Herdr's own skill.
+them as `exec env HERDR_AGENT=claude ddev claude`, so Herdr knows the container process is
+Claude. The orchestrator never answers an agent's permission prompt: it tells you. Coder
+workspaces run the same way over `coder ssh`.
 
 ## How it works
 
@@ -184,6 +201,7 @@ The installer reads the JSON configs in `.drupalaibp/` and runs the scripts in
 | `knowledge-mcp.sh` | `restart_ddev_done` | web | Drupal setups: points the agents at the MCP server |
 | `herdr-skill.sh` | `install_skills_done` | web | Drupal setups: the Herdr skill when you use Herdr |
 | `claude-md.sh` | `write_agents_md_block_done` | host | all: `CLAUDE.md` that imports `AGENTS.md` |
+| `orchestrator-lockdown.sh` | `announce_complete_done` | host | orchestrator: dontAsk settings with only `orc` allowed; moves the issue token out of `.ddev/.env` |
 | `orchestrator-check.sh`, `orchestrator-done.sh` | `before_ddev_start`, `announce_complete_done` | host | orchestrator: checks the host tools; stops the folder's own DDEV project |
 
 The scripts end up in the project's `.dev-setup/` folder, so you can run them again.

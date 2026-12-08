@@ -16,13 +16,20 @@
 #   orc issue <site> review <issue> <mr-iid> | work <issue> | test <issue>
 #                                       ask the site's agent (started if needed) to use its drupal-issue skill
 #   orc stop <site>                     stop the site (ddev stop) when no agent of it is working
+#   orc draft <site> [--project P] <what>
+#                                       ask the site's agent to draft a new drupal.org issue
+#   orc drafts <site>                   the site's issue drafts and whether they were posted
+#   orc show-draft <site> <draft>       print a draft (<draft> is new-<slug> or <project>/new-<slug>)
+#   orc create-issue <site> <draft> [--dry-run]
+#                                       post the draft as a new issue on git.drupalcode.org
 #
-# <agent> is an agent name (orc names them after their site) or a Herdr pane ID.
+# <agent> is the name of an agent orc started (named after its site). orc only reads,
+# prompts and waits for agents it started itself: other Herdr panes are the user's.
 # Part of https://github.com/ivanboring/marcus-drupal-dev-setup
 set -euo pipefail
 
 die() { echo "orc: $*" >&2; exit 1; }
-usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 need_herdr() {
   command -v herdr >/dev/null || die "herdr is not installed (curl -fsSL https://herdr.dev/install.sh | sh)."
@@ -41,6 +48,30 @@ h() {
 }
 
 agents_json() { h agent list | jq -c '.result.agents'; }
+
+# Where orc keeps its own state, outside the orchestrator folder.
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/marcus-drupal-dev-setup"
+MANAGED="$STATE_DIR/orc-agents"     # "<name> <pane>" per agent orc started
+ISSUE_LOG="$STATE_DIR/orc-issues"   # "<date> <site> <draft> <url>" per created issue
+MAX_ISSUES_PER_DAY=5
+
+remember_agent() {
+  mkdir -p "$STATE_DIR"
+  { grep -v "^$1 " "$MANAGED" 2>/dev/null || true; echo "$1 $2"; } > "$MANAGED.tmp" && mv "$MANAGED.tmp" "$MANAGED"
+}
+
+# The pane of an agent orc started, if it still runs; empty otherwise.
+managed_pane() {
+  local pane
+  pane="$(awk -v n="$1" '$1 == n {print $2}' "$MANAGED" 2>/dev/null | tail -1)"
+  [[ -n "$pane" ]] || return 0
+  agents_json | jq -r --arg p "$pane" '.[] | select(.pane_id == $p and .agent != null) | .pane_id' | head -1
+}
+
+need_managed() {
+  [[ -n "$(managed_pane "$1")" ]] \
+    || die "$1 is not an agent orc started (or it has stopped). orc only works with its own agents: orc start <site>."
+}
 
 ddev_sites() { ddev list -j 2>/dev/null | jq -c '[.raw[] | {name, status, approot, url: .primary_url}]'; }
 
@@ -85,16 +116,15 @@ cmd_sites() {
 
 cmd_agents() {
   need_herdr
-  agents_json | jq -r '(["AGENT", "STATUS", "PANE", "FOLDER", "TITLE"] | @tsv),
+  local panes
+  panes="$(awk '{print $2}' "$MANAGED" 2>/dev/null | jq -R . | jq -sc .)"
+  agents_json | jq -c --argjson p "${panes:-[]}" '[.[] | select(.pane_id as $id | $p | index($id))]' | jq -r '(["AGENT", "STATUS", "PANE", "FOLDER", "TITLE"] | @tsv),
     (.[] | [(.name // .agent), .agent_status, .pane_id, (.foreground_cwd // .cwd), (.terminal_title_stripped // "")] | @tsv)' \
     | column -t -s $'\t'
 }
 
-# The pane of an agent name or pane ID.
-pane_of() {
-  local target="$1"
-  agents_json | jq -r --arg t "$target" '.[] | select(.name == $t or .pane_id == $t) | .pane_id' | head -1
-}
+# The pane of an agent orc started (by name).
+pane_of() { managed_pane "$1"; }
 
 # Wait until Herdr sees an agent in <pane>, up to <seconds>.
 wait_for_agent() {
@@ -123,6 +153,7 @@ cmd_start() {
   done
   name="$site"
   existing="$(pane_of "$name")"
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || die "site names are letters, digits, dots, dashes and underscores."
   [[ -n "$existing" ]] && die "agent $name already runs in pane $existing (orc prompt $name ..., or orc read $name)."
 
   if [[ -z "$coder_ws" ]]; then
@@ -137,7 +168,8 @@ cmd_start() {
     fi
     pane="$(h workspace create --cwd "$root" --label "$site" --no-focus | jq -r '.result.root_pane.pane_id')"
     # HERDR_AGENT tells Herdr that `ddev claude` is Claude: the real process is in the container.
-    h pane run "$pane" "HERDR_AGENT=claude ddev claude" >/dev/null
+    # exec: when Claude exits the pane closes, so there is never a host shell to type into.
+    h pane run "$pane" "exec env HERDR_AGENT=claude ddev claude" >/dev/null
   else
     need coder
     [[ -n "$dir" ]] || die "--coder needs --dir: the site's folder in the workspace (orc sites --coder shows it)."
@@ -146,11 +178,12 @@ cmd_start() {
       coder start --yes "$coder_ws" >/dev/null
     fi
     pane="$(h workspace create --cwd "$HOME" --label "$site@$coder_ws" --no-focus | jq -r '.result.root_pane.pane_id')"
-    h pane run "$pane" "HERDR_AGENT=claude coder ssh $(printf %q "$coder_ws") -- bash -lc $(printf %q "cd $(printf %q "$dir") && ddev start && ddev claude")" >/dev/null
+    h pane run "$pane" "exec env HERDR_AGENT=claude coder ssh $(printf %q "$coder_ws") -- bash -lc $(printf %q "cd $(printf %q "$dir") && ddev start && ddev claude")" >/dev/null
   fi
 
   wait_for_agent "$pane" 90 || die "no agent appeared in pane $pane after 90 s: orc read $pane shows why."
   h agent rename "$pane" "$name" >/dev/null
+  remember_agent "$name" "$pane"
   echo "orc: agent $name runs in pane $pane"
   # A first-run, login or trust screen would swallow the prompt: let the user
   # answer it in the pane instead.
@@ -178,7 +211,9 @@ cmd_read() {
   [[ -n "$target" ]] || die "usage: orc read <agent> [--lines N]"
   shift
   [[ "${1:-}" == --lines ]] && lines="$2"
-  herdr agent read "$target" --source recent-unwrapped --lines "$lines"
+  [[ "$lines" =~ ^[0-9]+$ ]] || die "--lines needs a number"
+  need_managed "$target"
+  herdr agent read "$(managed_pane "$target")" --source recent-unwrapped --lines "$lines"
 }
 
 cmd_prompt() {
@@ -186,6 +221,7 @@ cmd_prompt() {
   local target="${1:-}" text="${2:-}" wait=0
   [[ -n "$target" && -n "$text" ]] || die "usage: orc prompt <agent> <text> [--wait]"
   [[ "${3:-}" == --wait ]] && wait=1
+  need_managed "$target"
   if [[ $wait -eq 1 ]]; then
     # Herdr waits for the agent to start working, then for idle, done or blocked.
     h agent prompt "$target" "$text" --wait >/dev/null
@@ -208,6 +244,7 @@ cmd_wait() {
       *) die "unknown option $1" ;;
     esac
   done
+  need_managed "$target"
   local -a args=()
   IFS=',' read -r -a states <<<"$until"
   for s in "${states[@]}"; do args+=(--until "$s"); done
@@ -248,6 +285,144 @@ cmd_stop() {
   echo "orc: stopped $site"
 }
 
+# ---- Issue drafts -----------------------------------------------------------
+# Drafts are written by the site's agent (drupal-issue skill, draft mode) to
+# <site>/suggestions/<project>/new-<slug>/issue.md. orc reads only those files
+# and their screenshots, never symlinks, and never anything else in the site.
+
+site_root() {
+  local json
+  json="$(site_json "$1")"
+  [[ -n "$json" ]] || die "no DDEV site called $1 on this computer (drafts work for local sites only)."
+  jq -r .approot <<<"$json"
+}
+
+# The draft folder for <draft> (new-<slug> or <project>/new-<slug>), checked.
+draft_dir() {
+  local root="$1" draft="$2" base dir real
+  [[ "$draft" =~ ^([a-z0-9_]+/)?new-[a-z0-9-]+$ ]] || die "a draft is new-<slug> or <project>/new-<slug> (orc drafts lists them)."
+  base="$(realpath -e "$root/suggestions" 2>/dev/null)" || die "the site has no suggestions/ folder."
+  if [[ "$draft" == */* ]]; then dir="$base/$draft"
+  else
+    dir="$(find "$base" -mindepth 2 -maxdepth 2 -type d -name "$draft" | head -2)"
+    [[ "$(wc -l <<<"$dir")" -le 1 ]] || die "several projects have $draft: use <project>/$draft."
+  fi
+  [[ -n "$dir" && -d "$dir" && ! -L "$dir" && ! -L "$(dirname "$dir")" ]] || die "no draft $draft in $1."
+  real="$(realpath -e "$dir")"
+  [[ "$real" == "$base"/*/new-* ]] || die "draft $draft is outside the site's suggestions/ folder."
+  [[ -f "$real/issue.md" && ! -L "$real/issue.md" ]] || die "draft $draft has no issue.md (or it is a symlink)."
+  printf '%s' "$real"
+}
+
+# Front matter field from issue.md.
+fm() { awk -v k="$2" 'NR == 1 && $0 != "---" {exit} NR > 1 && $0 == "---" {exit} NR > 1 && index($0, k ": ") == 1 {print substr($0, length(k) + 3); exit}' "$1/issue.md"; }
+# Body: everything after the front matter.
+body() { awk 'NR == 1 && $0 == "---" {fm = 1; next} fm && $0 == "---" {fm = 0; started = 1; next} !fm {print}' "$1/issue.md"; }
+
+cmd_draft() {
+  local site="${1:-}" project="ai" what text
+  [[ -n "$site" ]] || die "usage: orc draft <site> [--project P] <what the issue is about>"
+  shift
+  if [[ "${1:-}" == --project ]]; then project="$2"; shift 2; fi
+  what="$*"
+  [[ -n "$what" ]] || die "say what the issue is about."
+  [[ "$project" =~ ^[a-z0-9_]+$ ]] || die "a project is a drupal.org project name, such as ai or ai_agents."
+  text="Use the drupal-issue skill in draft mode: draft a new issue for project $project about: $what. Check for duplicates, reproduce it, find the cause, and write suggestions/$project/new-<slug>/issue.md. Do not post anything. End with the summary line."
+  if [[ -z "$(pane_of "$site")" ]]; then
+    cmd_start "$site" --prompt "$text"
+  else
+    cmd_prompt "$site" "$text"
+  fi
+}
+
+cmd_drafts() {
+  local site="${1:-}" root base f dir rel posted
+  [[ -n "$site" ]] || die "usage: orc drafts <site>"
+  root="$(site_root "$site")"
+  base="$(realpath -e "$root/suggestions" 2>/dev/null)" || { echo "orc: $site has no drafts."; return 0; }
+  printf '%-48s %-8s %s\n' DRAFT POSTED TITLE
+  while IFS= read -r f; do
+    dir="$(dirname "$f")"; rel="${dir#"$base"/}"
+    [[ -L "$f" || -L "$dir" ]] && continue
+    posted="no"; [[ -f "$dir/created.json" ]] && posted="$(jq -r '.web_url // "yes"' "$dir/created.json")"
+    printf '%-48s %-8s %s\n' "$rel" "$posted" "$(fm "$dir" title)"
+  done < <(find "$base" -mindepth 3 -maxdepth 3 -path '*/new-*/issue.md' -type f | sort)
+}
+
+cmd_show_draft() {
+  local site="${1:-}" draft="${2:-}" dir
+  [[ -n "$site" && -n "$draft" ]] || die "usage: orc show-draft <site> <draft>"
+  dir="$(draft_dir "$(site_root "$site")" "$draft")"
+  cat "$dir/issue.md"
+  if [[ -d "$dir/screenshots" ]]; then echo; echo "orc: screenshots: $(cd "$dir/screenshots" && ls | tr '\n' ' ')"; fi
+  [[ -f "$dir/created.json" ]] && echo "orc: already posted: $(jq -r .web_url "$dir/created.json")"
+  return 0
+}
+
+cmd_create_issue() {
+  local site="${1:-}" draft="${2:-}" dry=0 dir project title labels text token_file api tmp out url img real
+  [[ -n "$site" && -n "$draft" ]] || die "usage: orc create-issue <site> <draft> [--dry-run]"
+  [[ "${3:-}" == --dry-run ]] && dry=1
+  dir="$(draft_dir "$(site_root "$site")" "$draft")"
+  [[ -f "$dir/created.json" ]] && die "already posted: $(jq -r .web_url "$dir/created.json")"
+
+  project="$(fm "$dir" project)"; title="$(fm "$dir" title)"; labels="$(fm "$dir" labels)"
+  [[ "$project" =~ ^[a-z0-9_]+$ ]] || die "issue.md: project must be a drupal.org project name."
+  [[ -n "$title" && ${#title} -le 255 ]] || die "issue.md: a title (up to 255 characters) is needed."
+  [[ -z "$labels" || "$labels" =~ ^[A-Za-z0-9:_.,\ -]+$ ]] || die "issue.md: labels may only hold letters, digits and : _ . , -"
+  text="$(body "$dir")"
+  [[ -n "${text//[[:space:]]/}" ]] || die "issue.md has no text."
+  grep -q '^## AI disclosure' <<<"$text" || die "issue.md needs an '## AI disclosure' section."
+  # Images: only links to screenshots/<file> in this draft.
+  if grep -oE '\]\([^)]*\)' <<<"$text" | grep -vE '^\]\((https?://|#)' | grep -vqE '^\]\(screenshots/[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp)\)$'; then
+    die "issue.md links to local files other than screenshots/<file>.png|jpg|gif|webp."
+  fi
+  # drupal.org's GitLab refuses file uploads through the API, so screenshots are
+  # left out of the text and the user attaches them on the issue page.
+  grep -E '\]\(screenshots/' <<<"$text" | grep -vqE '^!\[[^]]*\]\(screenshots/[A-Za-z0-9._-]+\)[[:space:]]*$' \
+    && die "issue.md: put each screenshot on a line of its own: ![text](screenshots/<file>)."
+  local -a shots=()
+  while IFS= read -r img; do
+    [[ -n "$img" ]] || continue
+    real="$(realpath -e "$dir/screenshots/$img" 2>/dev/null)" || die "screenshot $img is missing."
+    [[ ! -L "$dir/screenshots/$img" && "$real" == "$dir/screenshots/$img" ]] || die "screenshot $img is a symlink."
+    shots+=("$real")
+  done < <(grep -oE '^!\[[^]]*\]\(screenshots/[A-Za-z0-9._-]+\)' <<<"$text" | sed -E 's/.*\(screenshots\/(.*)\)$/\1/' | sort -u)
+  text="$(grep -vE '^!\[[^]]*\]\(screenshots/[A-Za-z0-9._-]+\)[[:space:]]*$' <<<"$text" | cat -s)"
+
+  api="https://git.drupalcode.org/api/v4/projects/project%2F$project"
+  if [[ $dry -eq 1 ]]; then
+    printf 'orc: would create an issue in project/%s\nTitle:  %s\nLabels: %s\n\n%s\n' "$project" "$title" "${labels:--}" "$text"
+    [[ ${#shots[@]} -eq 0 ]] || printf '\norc: the user attaches these screenshots by hand afterwards:\n%s\n' "$(printf '  %s\n' "${shots[@]}")"
+    return 0
+  fi
+
+  [[ "$(awk -v d="$(date +%F)" '$1 == d' "$ISSUE_LOG" 2>/dev/null | wc -l)" -lt $MAX_ISSUES_PER_DAY ]] \
+    || die "$MAX_ISSUES_PER_DAY issues were created today already; that is the daily limit."
+  token_file="$HOME/.config/marcus-drupal-dev-setup/$ORC_HOME_NAME/issue-token"
+  [[ -s "$token_file" ]] || die "no GitLab token for creating issues: put one (scope api) in $token_file (mode 600)."
+  need curl
+  tmp="$(mktemp -d)"; chmod 700 "$tmp"
+  trap 'rm -rf "$tmp"' RETURN
+  printf 'PRIVATE-TOKEN: %s\n' "$(tr -d ' \n\r' < "$token_file")" > "$tmp/h"
+
+  out="$(jq -n --arg t "$title" --arg d "$text" --arg l "$labels" '{title: $t, description: $d} + (if $l == "" then {} else {labels: $l} end)' \
+    | curl -sS --fail-with-body -H @"$tmp/h" -H 'Content-Type: application/json' --data-binary @- "$api/issues")" \
+    || die "GitLab refused the issue: $(jq -r '.message // .error // empty' <<<"$out" 2>/dev/null || head -c 200 <<<"$out")"
+  url="$(jq -r .web_url <<<"$out")"
+  jq '{iid, web_url, created_at, title}' <<<"$out" > "$dir/created.json"
+  mkdir -p "$STATE_DIR"; echo "$(date +%F) $site ${dir##*/suggestions/} $url" >> "$ISSUE_LOG"
+  echo "orc: created issue $(jq -r .iid <<<"$out"): $url"
+  [[ ${#shots[@]} -eq 0 ]] || printf 'orc: tell the user to attach these screenshots on the issue page (drupal.org blocks API uploads):\n%s\n' "$(printf '  %s\n' "${shots[@]}")"
+}
+
+# The orchestrator folder (the nearest folder above this script with a DDEV
+# config) and its DDEV name, which names its token folder.
+ORC_HOME="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+while [[ "$ORC_HOME" != / && ! -f "$ORC_HOME/.ddev/config.yaml" ]]; do ORC_HOME="$(dirname "$ORC_HOME")"; done
+ORC_HOME_NAME="$(sed -n 's/^name:[[:space:]]*//p' "$ORC_HOME/.ddev/config.yaml" 2>/dev/null | tr -d "\"' " | head -1 || true)"
+[[ -n "$ORC_HOME_NAME" ]] || ORC_HOME_NAME="$(basename "$ORC_HOME")"
+
 command -v jq >/dev/null || die "jq is not installed."
 command="${1:-}"
 shift || true
@@ -260,5 +435,9 @@ case "$command" in
   wait) cmd_wait "$@" ;;
   issue) cmd_issue "$@" ;;
   stop) cmd_stop "$@" ;;
+  draft) cmd_draft "$@" ;;
+  drafts) cmd_drafts "$@" ;;
+  show-draft) cmd_show_draft "$@" ;;
+  create-issue) cmd_create_issue "$@" ;;
   *) usage ;;
 esac

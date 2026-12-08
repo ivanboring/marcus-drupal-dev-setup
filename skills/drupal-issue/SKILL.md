@@ -1,6 +1,6 @@
 ---
 name: drupal-issue
-description: Use for a drupal.org issue in this DDEV contrib site - review, test or code review a merge request ("review issue 3586863", "test !2195", "autoreview", "autotest", "is this RTBC?"), or work on an issue yourself ("work on 3586868", "fix this issue", "auto work"). Also triggers on a drupal.org issue URL or a git.drupalcode.org work_items or merge_requests URL. Covers the AI module and the ecosystem modules checked out in worktrees/. Reproduces on the target branch, tests the MR merged onto it in its own checkout, checks that the tests fail without the fix, and writes a test report plus a short comment, or a fix with a test and a draft MR description. Never posts, pushes or changes the issue.
+description: Use for a drupal.org issue in this DDEV contrib site - review, test or code review a merge request ("review issue 3586863", "test !2195", "autoreview", "autotest", "is this RTBC?"), or work on an issue yourself ("work on 3586868", "fix this issue", "auto work"), or draft a new issue ("draft an issue about...", "write up this bug as an issue"). Also triggers on a drupal.org issue URL or a git.drupalcode.org work_items or merge_requests URL. Covers the AI module and the ecosystem modules checked out in worktrees/. Reproduces on the target branch, tests the MR merged onto it in its own checkout, checks that the tests fail without the fix, and writes a test report plus a short comment, or a fix with a test and a draft MR description. Never posts, pushes or changes the issue.
 ---
 
 # Drupal issues: review, test, work
@@ -12,10 +12,11 @@ checkouts in `worktrees/<project>/`; the site runs one of them at a time.
 |---|---|---|
 | **Review** | an issue with an open MR: "review", "test", "autoreview", "autotest", "RTBC?" | `test-report.md` + `issue-comment.md`, site left on the MR |
 | **Work** | "work on", "fix", "implement", "auto work"; or no MR yet | a branch in its own checkout, a test that fails without the fix, `notes.md` with a draft MR description |
+| **Draft** | "draft an issue", "write this up as an issue"; no issue exists yet | `suggestions/<project>/new-<slug>/issue.md`, ready to post; nothing posted |
 
 "Test" or "autotest" is a review where the browser and test parts matter most; still
-read the diff. Details: [references/review.md](references/review.md) and
-[references/work.md](references/work.md).
+read the diff. Details: [references/review.md](references/review.md),
+[references/work.md](references/work.md) and [references/draft.md](references/draft.md).
 
 ## Rules
 
@@ -100,6 +101,15 @@ the same every time. Use a real provider only when the issue is about one.
 cause, add a test that fails without the fix, run the checks, write `notes.md` with a
 draft MR description. Full steps in references/work.md.
 
+## Draft, in short
+
+Search the open and closed issues for a duplicate first (`glab issue list -R project/<p>
+--search "<words>" --all`). Reproduce the problem on main with EchoAI if you can, find
+the cause in the code, and take screenshots in `default_admin`. Write
+`suggestions/<project>/new-<slug>/issue.md` in drupal.org's issue template, in simple
+technical English, with the AI disclosure. You never post it: the user or the
+orchestrator does. Full steps and the file format in references/draft.md.
+
 ## The summary line
 
 End every run with one line that an orchestrator can read from your terminal:
@@ -107,6 +117,8 @@ End every run with one line that an orchestrator can read from your terminal:
 ```
 DRUPAL-ISSUE <issue> <review|work>: <verdict> | suggestions/<project>/<issue>-<slug>/ | site runs <project>:<checkout>
 ```
+
+For a draft: `DRUPAL-ISSUE new draft: <ready|duplicate of <issue>|cannot reproduce> | suggestions/<project>/new-<slug>/`
 
 Verdicts: review `RTBC`, `needs work`, `needs work (breaking change)`,
 `needs work (possible breaking change)`, `needs work (missing tests)`,

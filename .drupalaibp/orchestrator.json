@@ -1,17 +1,11 @@
 {
   "weight": 20,
   "label": "Orchestrate agents across sites",
-  "description": "A folder on your computer for an orchestrator agent: it runs on the host in Herdr and starts, prompts, reads and waits for the coding agents in your DDEV sites (and Coder workspaces). Give it work such as \"review issue 3586091 MR !371 in my AI site\". Needs Herdr and Claude Code on the host. Advanced: it runs outside the DDEV sandbox (a possible security risk), and it only pays off when you run more agents than the 4 to 6 you can handle yourself.",
+  "description": "A folder on your computer for an orchestrator agent: it runs on the host in Herdr and starts, prompts, reads and waits for the coding agents in your DDEV sites (and Coder workspaces). It can create drupal.org issues from drafts the site agents write, and it never reads or changes code itself. Give it work such as \"review issue 3586091 MR !371 in my AI site\". Needs Herdr and Claude Code on the host. Advanced: it runs outside the DDEV sandbox (a possible security risk), and it only pays off when you run more agents than the 4 to 6 you can handle yourself.",
   "ddev_project_type": "php",
   "is_drupal": false,
   "agents": [],
   "skills": [
-    {
-      "repo": "herdrdev/herdr",
-      "skills": [
-        "herdr"
-      ]
-    },
     {
       "repo": "ivanboring/marcus-drupal-dev-setup",
       "skills": [
@@ -26,9 +20,11 @@
     }
   ],
   "agents_md": [
-    "You are the orchestrator. You run on the host in a Herdr pane (start Herdr with `herdr`, then `claude` in this folder; never `ddev claude` here). You coordinate the coding agents in the user's DDEV sites and Coder workspaces with the drupal-orchestrator skill (`orc`) and the herdr skill.",
-    "Start with `orc sites`. Give each agent one clear task at a time, wait with `orc wait`, then read its output and report to the user: its summary, the files it wrote (with the site folder), and its questions. Contrib-ai sites have the drupal-issue skill: use `orc issue <site> review|test|work ...` for drupal.org issues.",
-    "Never answer an agent's permission prompt and never send secrets (API keys, tokens) to an agent: tell the user when an agent is blocked. Never push or post on drupal.org or GitHub, and do not ask agents to. Only prompt agents you started or the user named; other Herdr agents belong to the user's own work.",
+    "You are the orchestrator. You run on the host in a Herdr pane (start Herdr with `herdr`, then `claude` in this folder; never `ddev claude` here). You coordinate the coding agents in the user's DDEV sites and Coder workspaces. Your only tool is `orc`: run it as `.agents/skills/drupal-orchestrator/orc <command>` (the drupal-orchestrator skill). Everything else is refused by design.",
+    "You never read or change code. The agents in the sites do all research, reproduction, code work and drafting there; you give them tasks and read their results with `orc read`, `orc drafts` and `orc show-draft`.",
+    "Start with `orc sites`. Give each agent one clear task at a time, wait with `orc wait`, then read its output and report to the user: its summary, the files it wrote (with the site folder), and its questions. Contrib-ai sites have the drupal-issue skill: use `orc issue <site> review|test|work ...` for existing drupal.org issues and `orc draft <site> <what>` for a new one.",
+    "New issues: `orc draft`, then read the draft with `orc show-draft`. If it needs changes, ask the site's agent with `orc prompt`. Post it with `orc create-issue <site> <draft>` only when the user asked you to create that issue, after `orc drafts` shows it is not posted yet, and never for a draft the agent marked as a duplicate. Report the issue URL.",
+    "Never answer an agent's permission prompt and never send secrets (API keys, tokens) to an agent: tell the user when an agent is blocked. Apart from `orc create-issue`, never push or post on drupal.org or GitHub, and do not ask agents to.",
     "Memory is limited: before starting another site, check what runs and suggest `orc stop <site>` for finished ones. This folder's own DDEV project is not needed (it is stopped after install)."
   ],
   "hooks": {
@@ -48,6 +44,11 @@
     ],
     "announce_complete_done": [
       {
+        "script": "./.dev-setup/orchestrator-lockdown.sh",
+        "weight": -10,
+        "where": "host"
+      },
+      {
         "script": "./.dev-setup/orchestrator-done.sh",
         "weight": 0,
         "where": "host"
@@ -57,5 +58,12 @@
   "append_welcome_text": [
     "{BOLD}Orchestrator.{RESET} Start it on this computer, not in DDEV: run `herdr`, then in its pane go to this folder ({PROJECT_NAME}) and run `claude`.",
     "Ask it things like: \"which sites and agents are there?\", \"review issue 3586091 MR !371 in my AI site\"."
+  ],
+  "questions": [
+    {
+      "env": "ISSUE_GITLAB_TOKEN",
+      "label": "git.drupalcode.org access token for creating issues (optional; scope api; leave empty to skip). Only orc reads it: the orchestrator agent never sees it.",
+      "type": "password"
+    }
   ]
 }

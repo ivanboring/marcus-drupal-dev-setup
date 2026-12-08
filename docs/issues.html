@@ -48,12 +48,14 @@ ddev claude</code></pre>
   <li>"test https://www.drupal.org/project/ai/issues/3586763"</li>
   <li>"is !2272 ready for RTBC?"</li>
   <li>"work on issue 3586091 in ai_agents"</li>
+  <li>"draft an issue: the chat explorer drops the JSON schema when..."</li>
 </ul>
 <p>You can also name the skill: <code>/drupal-issue review 3586763 !2272</code>.</p>
 <h3>From the orchestrator</h3>
 <pre><code>orc issue ai-dev review 3586763 2272
 orc issue ai-dev test 3586763
-orc issue ai-dev work 3586091</code></pre>
+orc issue ai-dev work 3586091
+orc draft ai-dev "the chat explorer drops the JSON schema when..."</code></pre>
 <p>This starts the site's agent if needed and gives it the task. See <a href="orchestrator.html">Orchestrator</a>.</p>
 
 <h2 id="review">What a review does</h2>
@@ -193,6 +195,16 @@ orc issue ai-dev work 3586091</code></pre>
   <li>Write <code>notes.md</code> with a draft MR description.</li>
   <li>Push to the issue fork only when you ask. Never a force-push: issue forks are shared.</li>
 </ol>
+
+<h2 id="draft">Drafting a new issue</h2>
+<p>Ask "draft an issue about ..." (or <code>orc draft</code>). The agent:</p>
+<ol>
+  <li>Searches the open and closed issues for a duplicate. If it finds one, it stops and says which.</li>
+  <li>Reproduces the problem on <code>main</code>, with EchoAI when the provider does not matter. If it does not reproduce, it stops and says what it tried.</li>
+  <li>Finds the cause in the code, and takes screenshots in <code>default_admin</code>.</li>
+  <li>Writes <code>suggestions/&lt;project&gt;/new-&lt;slug&gt;/issue.md</code> in drupal.org's template: Problem/Motivation, Steps to reproduce, Proposed resolution, Remaining tasks and the AI disclosure, in simple technical English. A short header holds the project, title and labels.</li>
+</ol>
+<p>The agent never posts it. You create the issue from the file, or the <a href="orchestrator.html#issues">orchestrator</a> does with <code>orc create-issue</code>. Summary line: <code>DRUPAL-ISSUE new draft: ready | suggestions/ai/new-&lt;slug&gt;/</code> (or <code>duplicate of &lt;issue&gt;</code>, <code>cannot reproduce</code>).</p>
 
 <h2 id="rules">Rules the agent follows</h2>
 <ul>

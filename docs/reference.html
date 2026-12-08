@@ -45,8 +45,8 @@
   <tr><td>drupal-theme, drupal-theme-spec</td><td>site-builder</td><td><a href="https://github.com/ivanboring/magoocomponentui">ivanboring/magoocomponentui</a></td><td>Builds a Drupal theme from the Magoo component catalog.</td></tr>
   <tr><td>create-design-md</td><td>site-builder</td><td><a href="https://www.ui-skills.com/skills/ibelick/create-design-md">ibelick/skills</a></td><td>Writes a <code>DESIGN.md</code>.</td></tr>
   <tr><td>AI Best Practices skills</td><td>contrib-ai, site-builder</td><td><a href="https://www.drupal.org/project/ai_best_practices">drupal/ai_best_practices</a></td><td>Drupal coding, configuration, testing and GitLab guidance. The installer adds them to every Drupal build.</td></tr>
-  <tr><td>drupal-orchestrator</td><td>orchestrator</td><td>this repo</td><td>Controls the sites' agents with <code>orc</code>. <a href="orchestrator.html">Details</a>.</td></tr>
-  <tr><td>herdr</td><td>orchestrator; Drupal setups if you use Herdr</td><td><a href="https://github.com/herdrdev/herdr">herdrdev/herdr</a></td><td>Controls Herdr: panes, tabs, other agents.</td></tr>
+  <tr><td>drupal-orchestrator</td><td>orchestrator</td><td>this repo</td><td>Controls the sites' agents with <code>orc</code>, and creates issues from their drafts. <a href="orchestrator.html">Details</a>.</td></tr>
+  <tr><td>herdr</td><td>Drupal setups if you use Herdr</td><td><a href="https://github.com/herdrdev/herdr">herdrdev/herdr</a></td><td>Controls Herdr: panes, tabs, other agents.</td></tr>
   <tr><td>find-skills</td><td>all</td><td><a href="https://github.com/vercel-labs/skills">vercel-labs/skills</a></td><td>Finds more skills.</td></tr>
 </table>
 
@@ -116,6 +116,7 @@ vt frame &lt;label|file&gt; &lt;seconds&gt;   # one frame as PNG, to check a vid
   <tr><td><code>herdr-skill.sh</code></td><td><code>install_skills_done</code></td><td>web</td><td>The Herdr skill, when you use Herdr.</td></tr>
   <tr><td><code>claude-md.sh</code></td><td><code>write_agents_md_block_done</code></td><td>host</td><td><code>CLAUDE.md</code> that imports <code>AGENTS.md</code>.</td></tr>
   <tr><td><code>orchestrator-check.sh</code>, <code>orchestrator-done.sh</code></td><td><code>before_ddev_start</code>, <code>announce_complete_done</code></td><td>host</td><td>Orchestrator: checks the host tools; stops the folder's DDEV project.</td></tr>
+  <tr><td><code>orchestrator-lockdown.sh</code></td><td><code>announce_complete_done</code></td><td>host</td><td>Orchestrator: <code>.claude/settings.json</code> in dontAsk mode with only <code>orc</code> allowed; moves the issue token to <code>~/.config/marcus-drupal-dev-setup/&lt;name&gt;/issue-token</code>.</td></tr>
 </table>
 <p>Host scripts are copied one file at a time, so each one must be self-contained.</p>
 
